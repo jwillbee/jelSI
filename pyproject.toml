@@ -1,0 +1,9 @@
+[project]
+name = "jellm"
+version = "1.0.0"
+description = "Local-first, hardware-frugal, adaptive LLM platform for 16GB RAM / 100GB storage machines."
+requires-python = ">=3.10"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

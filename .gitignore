@@ -1,0 +1,35 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+
+# Build & Release Artifacts
+build/
+dist/
+*.spec.bak
+
+# Runtime User Data, Models, Exports & Logs
+data/
+models/
+logs/
+*.gguf
+*.kpkg
+*.sqlite
+*.sqlite-journal
+*.sqlite-wal
+*.sqlite-shm
+*.db
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.tmp
+*.bak

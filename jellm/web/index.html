@@ -1,0 +1,2232 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark" data-ui-mode="simple">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>jelSI — jel Synaptic Intelligence</title>
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg" />
+  <link rel="stylesheet" href="/static/styles.css?v=20261222a" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- ==================== LEFT NAVIGATION RAIL ==================== -->
+    <aside class="sidebar" aria-label="Sidebar">
+      <div class="sidebar-top">
+        <div class="brand">
+          <img src="/static/favicon.svg" alt="jelSI logo" class="brand-mark" />
+          <div class="brand-text">
+            <span class="brand-name"><span class="brand-jel">jel</span><span class="brand-lm">SI</span></span>
+            <span class="brand-tag">Synaptic Intelligence</span>
+          </div>
+        </div>
+        <button type="button" id="btn-sidebar-collapse" class="icon-btn" title="Hide sidebar (Ctrl+B)" aria-label="Hide sidebar">
+          <svg class="ic" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/><polyline points="14 9 11 12 14 15"/></svg>
+        </button>
+      </div>
+
+      <button type="button" id="btn-new-chat" class="btn-new-chat-primary" title="Start a fresh conversation (Ctrl+N)">
+        <svg class="ic-sm" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+        <span>New Chat</span>
+        <kbd class="nav-kbd advanced-only">Ctrl+N</kbd>
+      </button>
+
+      <nav class="nav-menu" aria-label="Primary Spaces">
+        <button type="button" class="nav-btn active" data-tab="chat">
+          <svg class="ic" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          <span class="nav-label">Chat</span>
+        </button>
+        <button type="button" class="nav-btn" data-tab="collaborate">
+          <svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="5" r="2.5"/><circle cx="5" cy="18" r="2.5"/><circle cx="19" cy="18" r="2.5"/><path d="M10.7 7.2 6.3 15.8m7-8.6 4.4 8.6M7.5 18h9"/></svg>
+          <span class="nav-label">Collaborate</span>
+          <span id="nav-badge-collab" class="nav-badge">0</span>
+        </button>
+        <button type="button" class="nav-btn" data-tab="knowledge">
+          <svg class="ic" viewBox="0 0 24 24"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
+          <span class="nav-label">Knowledge Packs</span>
+          <span id="nav-badge-kpkg" class="nav-badge badge-ok">0</span>
+        </button>
+        <div class="nav-divider" aria-hidden="true"></div>
+        <button type="button" class="nav-btn nav-btn-subtle" data-tab="models">
+          <svg class="ic" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 1v3m6-3v3M9 20v3m6-3v3M20 9h3m-3 5h3M1 9h3m-3 5h3"/></svg>
+          <span class="nav-label simple-only">AI Models</span>
+          <span class="nav-label advanced-only">Models &amp; Lab</span>
+        </button>
+        <button type="button" class="nav-btn nav-btn-subtle advanced-only" data-tab="share">
+          <svg class="ic" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          <span class="nav-label">Other AIs</span>
+          <span id="nav-badge-share" class="nav-badge">0</span>
+        </button>
+        <button type="button" class="nav-btn nav-btn-subtle" data-tab="settings">
+          <svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          <span class="nav-label">Settings</span>
+        </button>
+        <button type="button" id="nav-btn-dev-studio" class="nav-btn nav-btn-subtle hidden" data-tab="dev-studio">
+          <svg class="ic" viewBox="0 0 24 24"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+          <span class="nav-label">Dev Studio</span>
+          <span class="nav-badge badge-accent">DEV</span>
+        </button>
+      </nav>
+
+      <!-- Recent Chats -->
+      <div class="conv-section">
+        <div class="conv-head">
+          <span>Recent Chats</span>
+          <span id="conv-count" class="muted-xs">0</span>
+        </div>
+        <div class="conv-search-wrap">
+          <svg class="ic-xs search-ic" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          <input type="text" id="conv-search" class="conv-search-input" placeholder="Search chats..." aria-label="Search chats" />
+        </div>
+        <div id="conv-list" class="conv-list"></div>
+      </div>
+
+      <!-- Docked Sidebar Footer -->
+      <div class="sidebar-footer">
+        <!-- Compact Hardware Telemetry (Pro Mode only) -->
+        <div class="hw-strip advanced-only" id="hw-mini">
+          <div class="hw-mini-item">
+            <div class="hw-mini-row"><span>RAM</span><strong id="mini-ram">--</strong></div>
+            <div class="meter"><div id="mini-ram-bar" class="meter-fill"></div></div>
+          </div>
+          <div class="hw-mini-item">
+            <div class="hw-mini-row"><span>Disk</span><strong id="mini-disk">--</strong></div>
+            <div class="meter"><div id="mini-disk-bar" class="meter-fill meter-cyan"></div></div>
+          </div>
+        </div>
+
+        <!-- Utility Icon Bar (Clean single-row footer; mode & privacy live cleanly in the header!) -->
+        <div class="footer-util">
+          <button type="button" id="btn-engine-status-pill" class="engine-status-chip" title="Click to start or manage the local AI engine">
+            <span id="engine-dot" class="dot dot-warn"></span>
+            <span id="engine-status-label">Engine Idle</span>
+          </button>
+          <div class="util-icons">
+            <button type="button" id="btn-cmdk-open" class="icon-btn-sm" title="Quick Actions &amp; Search (Ctrl+K)" aria-label="Quick Actions">
+              <svg class="ic-xs" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+            </button>
+            <button type="button" id="btn-theme-toggle" class="icon-btn-sm" title="Switch Dark / Light theme" aria-label="Toggle theme">
+              <svg class="ic-xs" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+            </button>
+            <button type="button" id="btn-help-open" class="icon-btn-sm" title="Quick Guide &amp; Tips" aria-label="Help">
+              <svg class="ic-xs" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+            </button>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- ==================== MAIN WORKSPACE ==================== -->
+    <main class="main-area">
+
+      <!-- ==================== TAB 1: CHAT ==================== -->
+      <section id="tab-chat" class="tab-panel active is-empty-chat">
+        <header class="topbar">
+          <div class="topbar-left">
+            <button type="button" class="icon-btn btn-expand-sidebar" title="Show sidebar (Ctrl+B)" aria-label="Show sidebar">
+              <svg class="ic" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/><polyline points="13 9 16 12 13 15"/></svg>
+            </button>
+            <div class="model-switcher-wrap">
+              <button type="button" id="btn-model-pill" class="model-pill" title="Click to switch your local AI model">
+                <span class="dot dot-accent"></span>
+                <span id="chat-active-model">Loading model...</span>
+                <svg class="ic-xs" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
+              </button>
+              <div id="model-quick-popover" class="popover hidden">
+                <div class="popover-head">
+                  <span>Switch Local AI Brain</span>
+                  <button type="button" class="btn-link" data-jump-tab="models">Browse Store →</button>
+                </div>
+                <div id="model-quick-list" class="popover-list"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="topbar-right">
+            <div class="token-meter-pill advanced-only" id="chat-token-meter" title="Context window usage">
+              <div class="token-meter-row">
+                <span id="chat-token-text">0 / 4k</span>
+                <span id="chat-token-total" class="muted-xs">0 total</span>
+              </div>
+              <div class="meter"><div id="chat-token-bar" class="meter-fill meter-cyan"></div></div>
+            </div>
+            <button type="button" id="btn-compact-chat" class="btn btn-ghost btn-sm advanced-only" title="Summarize older messages to free up context space">Compact</button>
+            <select id="chat-backend-select" class="select-compact advanced-only" title="Active Inference Backend">
+              <option value="llama_cpp">Local GGUF</option>
+              <option value="micro_llm">jelNet-v2</option>
+            </select>
+            <div class="seg-control topbar-seg" role="group" aria-label="Network Privacy Mode" title="Offline keeps everything 100% on this device. Online enables live Web Search &amp; downloads.">
+              <button type="button" id="btn-net-offline" class="seg-opt seg-offline active"><span class="dot"></span>Offline</button>
+              <button type="button" id="btn-net-online" class="seg-opt seg-online"><span class="dot"></span>Online</button>
+            </div>
+            <div class="seg-control topbar-seg" role="group" aria-label="Workspace View" title="Everyday keeps the workspace calm and simple. Pro reveals full telemetry, LoRA lab, evals, and engine tuning.">
+              <button type="button" id="btn-mode-simple" class="seg-opt active">Everyday</button>
+              <button type="button" id="btn-mode-advanced" class="seg-opt">Pro</button>
+            </div>
+            <button type="button" id="btn-engine-toggle" class="btn btn-secondary btn-sm">Start Engine</button>
+          </div>
+        </header>
+
+        <!-- One-Click First-Time Local Engine & Model Setup Banner (auto-hidden once installed) -->
+        <div id="setup-banner" class="setup-banner hidden">
+          <div class="setup-banner-row">
+            <div class="setup-banner-text">
+              <strong id="setup-banner-title">First-time setup needed: Install Local AI Engine &amp; Starter Model</strong>
+              <span id="setup-banner-sub" class="muted-xs">Downloads the hardware-matched local engine (CUDA / Metal / Vulkan / CPU) + compact Qwen3-4B model (~2.4 GB). 100% offline afterward.</span>
+            </div>
+            <button type="button" id="btn-run-runtime-setup" class="btn btn-primary btn-sm">Install Local Engine &amp; Model</button>
+          </div>
+          <div id="setup-progress-wrap" class="setup-progress-wrap hidden">
+            <div class="meter"><div id="setup-progress-bar" class="meter-fill meter-cyan"></div></div>
+            <span id="setup-progress-text" class="muted-xs">Preparing download...</span>
+          </div>
+        </div>
+
+        <!-- Chat Thread / Welcome Hero (Composer-First Claude/Gemini/ChatGPT Layout!) -->
+        <div id="chat-messages" class="chat-messages">
+          <div id="welcome-hero" class="welcome-hero">
+            <div class="welcome-ambient" aria-hidden="true"></div>
+            <div class="welcome-mark-wrap">
+              <img src="/static/favicon.svg" alt="jelSI" class="welcome-logo" />
+            </div>
+            <h1 id="welcome-greeting" class="welcome-title">What can I help you build today?</h1>
+            <p class="welcome-sub">
+              Private local AI with <strong id="hero-kpkg-count">your Knowledge Packs</strong> ready.
+            </p>
+          </div>
+        </div>
+
+        <!-- Drag-Drop Overlay for Chat -->
+        <div id="chat-drop-overlay" class="drop-overlay hidden">
+          <div class="drop-overlay-card">
+            <svg class="ic-lg" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+            <strong>Drop to attach to this conversation</strong>
+            <span>Files dropped here are used for THIS chat only (not added to global Knowledge Base). Drop a <code>.kpkg</code> to install a pack!</span>
+          </div>
+        </div>
+
+        <!-- Composer Dock (Centered right below the greeting on empty chats; smoothly docks to bottom during conversation!) -->
+        <div class="composer-dock">
+          <div id="chat-composer" class="composer-card">
+            <!-- Inline Quick Popover anchored above composer -->
+            <div id="composer-ais-popover" class="composer-popover hidden">
+              <div class="popover-head">
+                <div>
+                  <strong>Ask Other AIs</strong>
+                  <div class="muted-xs">Check any connected AI to include its second opinion on your next message.</div>
+                </div>
+                <button type="button" class="btn btn-secondary btn-xs" data-jump-tab="share">Manage AIs →</button>
+              </div>
+              <div id="council-picker" class="popover-list"></div>
+            </div>
+
+            <div id="slash-cmd-menu" class="slash-cmd-menu hidden"></div>
+            <div id="chat-attachments-bar" class="chat-attachments-bar hidden"></div>
+            <div id="chat-spell-bar" class="chat-spell-bar hidden" aria-live="polite"></div>
+            <textarea id="chat-input" rows="2" spellcheck="true" lang="en" placeholder="Ask anything, drop a file, or describe what you want to create…"></textarea>
+
+            <div class="composer-toolbar">
+              <div class="composer-pills">
+                <button type="button" id="btn-chat-attach" class="cap-pill cap-pill-icon-plus" title="Attach a file or photo (PDF, DOCX, XLSX, CSV, code, PNG/JPG)">
+                  <svg class="ic-xs" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+                  <span id="chat-attach-label">Attach</span>
+                </button>
+                <input type="file" id="chat-attach-input" class="hidden" multiple />
+
+                <button type="button" id="btn-composer-studio" class="cap-pill" title="Create &amp; preview documents, slide decks, spreadsheets, PDFs, or charts">
+                  <svg class="ic-xs" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M7 15v-3M12 15V9M17 15v-5"/></svg>
+                  <span>Studio</span>
+                </button>
+
+                <label id="think-toggle-pill" class="cap-pill" title="Deep Think: pauses to reason step-by-step for tough math, puzzles, or code">
+                  <input type="checkbox" id="chk-deep-think" />
+                  <svg class="ic-xs" viewBox="0 0 24 24"><path d="M9.5 2A2.5 2.5 0 0 1 12 4.5v15a2.5 2.5 0 0 1-4.96.44 2.5 2.5 0 0 1-2.96-3.08 3 3 0 0 1-.34-5.58 2.5 2.5 0 0 1 1.32-4.24 2.5 2.5 0 0 1 4.44-2.54Z"/><path d="M14.5 2A2.5 2.5 0 0 0 12 4.5v15a2.5 2.5 0 0 0 4.96.44 2.5 2.5 0 0 0 2.96-3.08 3 3 0 0 0 .34-5.58 2.5 2.5 0 0 0-1.32-4.24 2.5 2.5 0 0 0-4.44-2.54Z"/></svg>
+                  <span>Think</span>
+                </label>
+
+                <label id="web-toggle-pill" class="cap-pill" title="Search the web for live information (Online Mode)">
+                  <input type="checkbox" id="chk-use-web" />
+                  <svg class="ic-xs" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+                  <span>Web</span>
+                </label>
+
+                <button type="button" id="btn-composer-ais" class="cap-pill advanced-only" title="Ask connected external AIs (Ollama, ChatGPT, Claude, Gemini)">
+                  <svg class="ic-xs" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                  <span id="composer-ais-label">Other AIs</span>
+                </button>
+              </div>
+
+              <div class="composer-send-group">
+                <button type="button" id="btn-chat-voice" class="icon-btn voice-icon-btn" title="Voice Input (Push-to-Talk — local Whisper STT)" aria-label="Voice input">
+                  <svg class="ic-sm" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
+                </button>
+                <button type="button" id="btn-stop" class="btn btn-danger btn-sm hidden" title="Stop response">Stop</button>
+                <button type="button" id="btn-send" class="btn-send-circle" title="Send message (Enter)" aria-label="Send message">
+                  <svg class="ic-sm" viewBox="0 0 24 24"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Sleek Below-Composer Quick Actions & Starters (ONLY shown on Empty New Chat — zero truncation, zero clutter!) -->
+          <div id="hero-below-composer" class="hero-below-composer">
+            <div class="quick-action-bar">
+              <button type="button" class="qa-chip" id="hero-card-create-doc">
+                <span class="qa-ic disc-emerald"><svg class="ic-xs" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M7 15v-3M12 15V9M17 15v-5"/></svg></span>
+                <span>Create Doc</span>
+              </button>
+              <button type="button" class="qa-chip" id="hero-card-packs">
+                <span class="qa-ic disc-indigo"><svg class="ic-xs" viewBox="0 0 24 24"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg></span>
+                <span>Knowledge Packs</span>
+                <span id="hero-packs-pill" class="mini-pill pill-ok">Active</span>
+              </button>
+              <button type="button" class="qa-chip" id="hero-card-attach">
+                <span class="qa-ic disc-cyan"><svg class="ic-xs" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M12 18v-6M9 15h6"/></svg></span>
+                <span>Analyze File</span>
+              </button>
+              <button type="button" class="qa-chip" id="hero-card-share">
+                <span class="qa-ic disc-purple"><svg class="ic-xs" viewBox="0 0 24 24"><circle cx="12" cy="5" r="2.5"/><circle cx="5" cy="18" r="2.5"/><circle cx="19" cy="18" r="2.5"/><path d="M10.7 7.2 6.3 15.8m7-8.6 4.4 8.6M7.5 18h9"/></svg></span>
+                <span>jelMesh</span>
+              </button>
+            </div>
+
+            <div class="starter-pills">
+              <button type="button" class="starter-pill" data-prompt="Hi jelSI! Introduce yourself briefly and tell me what Knowledge Packs you currently have active.">Meet jelSI</button>
+              <button type="button" class="starter-pill" data-prompt="Explain how black holes work in a fun, visual way that a 5th grader can picture easily.">Explain black holes simply</button>
+              <button type="button" class="starter-pill" data-prompt="Write a clean Python 3.12+ function to parse a CSV file into typed dataclasses with zero external dependencies.">Write modern Python</button>
+              <button type="button" class="starter-pill" data-prompt="Give me 5 practical privacy habits to keep my laptop and accounts safer today.">Privacy checkup</button>
+            </div>
+          </div>
+
+          <div class="composer-hint">
+            <span class="simple-only">100% private on your device · Press <kbd>Enter</kbd> to send</span>
+            <span class="advanced-only">100% private local inference · <kbd>Enter</kbd> send · <kbd>/</kbd> skills · <kbd>Ctrl+K</kbd> command palette · <kbd>Ctrl+B</kbd> sidebar</span>
+          </div>
+        </div>
+
+        <!-- Live Side Artifact Preview Drawer (HTML Apps, SVG Charts/Diagrams, Mermaid, Markdown) -->
+        <aside id="artifact-preview-drawer" class="artifact-drawer hidden" aria-label="Live Artifact Preview">
+          <div class="artifact-drawer-head">
+            <div>
+              <strong id="artifact-drawer-title">Live Artifact Preview</strong>
+              <span id="artifact-drawer-kind" class="mini-pill pill-accent" style="margin-left:6px;">HTML</span>
+            </div>
+            <div class="row-gap">
+              <button type="button" id="btn-artifact-copy" class="btn btn-ghost btn-xs">Copy</button>
+              <button type="button" id="btn-artifact-download" class="btn btn-secondary btn-xs">Download</button>
+              <button type="button" id="btn-artifact-close" class="icon-btn" title="Close preview">✕</button>
+            </div>
+          </div>
+          <div id="artifact-drawer-body" class="artifact-drawer-body"></div>
+        </aside>
+      </section>
+
+      <!-- ==================== TAB 2: COLLABORATE (jelMesh) ==================== -->
+      <section id="tab-collaborate" class="tab-panel">
+        <header class="topbar">
+          <div class="topbar-left">
+            <button type="button" class="icon-btn btn-expand-sidebar" title="Show sidebar (Ctrl+B)" aria-label="Show sidebar">
+              <svg class="ic" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/><polyline points="13 9 16 12 13 15"/></svg>
+            </button>
+            <div>
+              <h1 class="page-title">Collaborate (jelMesh)</h1>
+              <p class="page-sub">Connect jelSI devices on your local network, view your live NodeMap, and team up on big multi-part prompts.</p>
+            </div>
+          </div>
+          <div class="topbar-right">
+            <span id="nodemap-online-pill" class="mini-pill pill-muted">0 Online</span>
+            <span id="nodemap-self-score-pill" class="mini-pill pill-ok">My Score: --</span>
+            <button type="button" id="btn-open-collab-history" class="btn btn-secondary btn-sm">📁 Completed Projects (<span id="collab-history-count">0</span>) →</button>
+            <button type="button" id="btn-nodemap-refresh" class="btn btn-secondary btn-sm">Probe &amp; Refresh</button>
+          </div>
+        </header>
+
+        <div class="scroll-body">
+          <!-- Clean 4-Tab Collaborate Navigation Bar -->
+          <div class="collab-subnav mb-16" role="tablist" aria-label="Collaborate sections">
+            <button type="button" class="collab-subnav-btn active" data-collab-subtab="workspace" role="tab" aria-selected="true">⚡ Workspace</button>
+            <button type="button" class="collab-subnav-btn" data-collab-subtab="chat" role="tab" aria-selected="false">💬 Mesh Chat (PQC) <span id="mesh-chat-unread-badge" class="nav-badge badge-accent hidden" style="margin-left:4px;">0</span></button>
+            <button type="button" class="collab-subnav-btn" data-collab-subtab="connect" role="tab" aria-selected="false">🔗 Devices &amp; Connect</button>
+            <button type="button" class="collab-subnav-btn" data-collab-subtab="settings" role="tab" aria-selected="false">⚙️ Mesh Settings</button>
+          </div>
+
+          <!-- SUB-TAB 1: COLLABORATIVE WORKSPACE (Default, clean & distraction-free) -->
+          <div id="collab-sub-workspace" class="collab-subpanel">
+            <div class="card mb-16">
+              <div class="card-head">
+                <div>
+                  <span class="mini-pill pill-accent">⚡ jelMesh Collaborative Workspace</span>
+                  <h3 class="card-title mt-6">Collaborate Across Connected jelSI Nodes</h3>
+                  <p class="muted-sm">Just like 1-on-1 Chat — powered by your connected hardware. The elected Leader plans tasks, distributes them across online devices, and delivers verified results to your chosen machine.</p>
+                </div>
+                <button type="button" id="btn-open-collab-history-card" class="btn btn-ghost btn-xs" style="white-space:nowrap;">View Completed Projects (<span id="collab-history-card-count">0</span>) →</button>
+              </div>
+
+              <div id="beehive-hardware-strip" class="beehive-hw-strip mt-8">
+                <span>⚡ Detecting combined jelMesh hardware...</span>
+              </div>
+
+              <div id="beehive-followup-pill" class="live-skip-warn hidden mt-8" style="border-color:rgba(99,102,241,0.5); background:rgba(99,102,241,0.12);">
+                <div class="row-between">
+                  <span id="beehive-followup-text">💬 Continuing from previous project...</span>
+                  <button type="button" id="btn-beehive-clear-followup" class="btn btn-ghost btn-xs">Clear Context</button>
+                </div>
+              </div>
+
+              <div class="beehive-composer mt-10">
+                <textarea id="mesh-collab-prompt" rows="3" placeholder="Ask jelMesh to build a runnable web UI &amp; app, write &amp; test code, compile a .kpkg Knowledge Pack, or generate a PDF / Slide Deck / Document / Spreadsheet... (Enter to run, Shift+Enter for new line)"></textarea>
+                <div class="beehive-composer-foot">
+                  <div class="row-gap-wrap">
+                    <button type="button" class="btn btn-ghost btn-xs btn-beehive-quick" data-prompt="Create a runnable web UI and authenticated encryption/decryption system with key generation and self-tests for: ">+ Web UI &amp; App</button>
+                    <button type="button" class="btn btn-ghost btn-xs btn-beehive-quick" data-prompt="Create a comprehensive knowledge pack (.kpkg) with technical depth, worked examples, and verification checks on: ">+ .kpkg Pack</button>
+                    <button type="button" class="btn btn-ghost btn-xs btn-beehive-quick" data-prompt="Create a PDF report with architecture, tradeoffs, implementation roadmap, and verification checklist for: ">+ PDF Report</button>
+                  </div>
+                  <div class="row-gap-wrap">
+                    <label class="muted-xs" for="mesh-model-select">Mesh Model:</label>
+                    <select id="mesh-model-select" class="select-sm" style="max-width:255px;" title="Auto-recommended best model for total online mesh hardware (you can pick any lower/faster tier)">
+                      <option value="">Auto (Best Fit for Online Mesh)</option>
+                    </select>
+                    <span id="mesh-pooled-hw-pill" class="mini-pill pill-accent" title="Total online pooled RAM &amp; nodes across jelMesh">Pooled HW: probing...</span>
+                    <label class="muted-xs" for="mesh-output-device-select">Output To:</label>
+                    <select id="mesh-output-device-select" class="select-sm" style="max-width:210px;" title="Choose which connected device receives the full compiled results and generated files">
+                      <option value="self">This Device (Local)</option>
+                      <option value="all">All Connected Nodes</option>
+                    </select>
+                    <button type="button" id="btn-mesh-collab-run" class="btn btn-primary btn-sm">⚡ Run Mesh Project</button>
+                    <button type="button" id="btn-mesh-collab-queue" class="btn btn-secondary btn-sm" title="Add to FIFO Multi-User Mesh Project Queue">📋 Add to Queue</button>
+                    <button type="button" id="btn-mesh-collab-cancel" class="btn btn-sm hidden" style="background:rgba(244,63,94,0.16); color:#FDA4AF; border:1px solid rgba(244,63,94,0.45);">✕ Cancel Project</button>
+                  </div>
+                </div>
+              </div>
+
+              <div id="mesh-collab-progress-wrap" class="setup-progress-wrap hidden mt-12">
+                <div class="meter"><div id="mesh-collab-progress-bar" class="meter-fill meter-cyan" style="width:0%"></div></div>
+                <span id="mesh-collab-progress-text" class="muted-xs">Comparing node compute scores...</span>
+              </div>
+
+              <!-- Multi-User FIFO Mesh Project Queue -->
+              <div id="mesh-queue-card" class="mt-12" style="border:1px solid var(--border);border-radius:10px;padding:10px 12px;background:var(--bg-elevated);">
+                <div class="row-between">
+                  <div>
+                    <strong>📋 Mesh Project Queue</strong>
+                    <span id="mesh-queue-count" class="mini-pill pill-muted" style="margin-left:6px;">0 queued</span>
+                  </div>
+                  <button type="button" id="btn-mesh-queue-refresh" class="btn btn-ghost btn-xs">Refresh</button>
+                </div>
+                <div id="mesh-queue-list" class="item-list mt-8" style="max-height:170px;overflow:auto;">
+                  <div class="muted-xs">Queue is empty — click <strong>Add to Queue</strong> to line up multiple mesh projects cleanly.</div>
+                </div>
+              </div>
+
+              <!-- Live Active Project Execution & Task Assignment Board (Synced Across Leader & Workers) -->
+              <div id="mesh-live-task-board" class="live-task-board hidden mt-12">
+                <div id="mesh-live-role-banner" class="beehive-role-banner">
+                  <div><span class="beehive-pulse-dot"></span><strong id="mesh-live-board-title">Active Mesh Project</strong></div>
+                  <div class="row-gap" style="gap:6px;">
+                    <span id="mesh-live-leader-badge" class="mini-pill pill-accent">👑 Electing Leader...</span>
+                    <button type="button" id="btn-mesh-live-cancel" class="btn btn-xs hidden" style="background:rgba(244,63,94,0.16); color:#FDA4AF; border:1px solid rgba(244,63,94,0.45);">✕ Cancel</button>
+                  </div>
+                </div>
+                <div id="beehive-stepper" class="beehive-stepper mt-8">
+                  <div class="beehive-step" data-bstep="plan">1. Plan Task List</div>
+                  <div class="beehive-step" data-bstep="assign">2. Assign Nodes</div>
+                  <div class="beehive-step" data-bstep="run">3. Nodes Execute</div>
+                  <div class="beehive-step" data-bstep="compile">4. Leader Compiles</div>
+                </div>
+                <div id="mesh-live-skipped-warn" class="live-skip-warn hidden mt-8"></div>
+                <div id="mesh-live-tasks-list" class="item-list mt-8"></div>
+              </div>
+
+              <!-- Paused Mesh Project Banner -->
+              <div id="mesh-paused-banner" class="live-skip-warn hidden mt-12">
+                <div class="row-between" style="flex-wrap:wrap; gap:8px;">
+                  <div>
+                    <strong>⏸ Mesh Project Paused (Waiting on Disconnected Node)</strong>
+                    <div id="mesh-paused-text" class="muted-xs mt-4"></div>
+                  </div>
+                  <div class="row-gap">
+                    <button type="button" id="btn-mesh-resume-check" class="btn btn-primary btn-xs">🔄 Check Nodes &amp; Resume</button>
+                    <button type="button" id="btn-mesh-resume-fallback" class="btn btn-secondary btn-xs">⚡ Continue Now (Lower Model)</button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- In-Page Latest Compiled Result -->
+              <div id="mesh-latest-result" class="beehive-latest-card hidden mt-12"></div>
+            </div>
+
+            <div class="info-banner">
+              <div class="info-banner-icon">
+                <svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="5" r="2.5"/><circle cx="5" cy="18" r="2.5"/><circle cx="19" cy="18" r="2.5"/><path d="M10.7 7.2 6.3 15.8m7-8.6 4.4 8.6M7.5 18h9"/></svg>
+              </div>
+              <div class="info-banner-body row-between" style="flex:1; gap:12px; flex-wrap:wrap;">
+                <span><strong>Need to pair another Mac or PC?</strong> Open <strong>Devices &amp; Connect</strong> to pair over Wi-Fi or a NIST PQC encrypted WAN key in two steps.</span>
+                <button type="button" id="btn-collab-goto-connect" class="btn btn-secondary btn-xs">🔗 Open Devices &amp; Connect →</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- SUB-TAB 2: DEVICES & CONNECT (Simplified LAN vs WAN + NodeMap + Peers) -->
+          <div id="collab-sub-connect" class="collab-subpanel hidden">
+            <!-- Mode Switcher: Same Wi-Fi (LAN) vs Over the Internet (WAN) -->
+            <div class="card mb-16">
+              <div class="row-between" style="flex-wrap:wrap; gap:10px;">
+                <div>
+                  <h3 class="card-title">Add or Share a Device</h3>
+                  <p class="muted-sm" style="margin-bottom:0;">Choose whether your other device is on the same Wi-Fi/LAN or remote over the internet.</p>
+                </div>
+                <div class="connect-mode-switch" role="tablist">
+                  <button type="button" class="connect-mode-btn active" data-connect-mode="lan">🏠 Same Wi-Fi (LAN)</button>
+                  <button type="button" class="connect-mode-btn" data-connect-mode="wan">🌐 Over Internet (WAN · PQC)</button>
+                </div>
+              </div>
+
+              <!-- LAN PANEL -->
+              <div id="connect-panel-lan" class="grid-2 mt-16">
+                <div class="connect-subcard">
+                  <div class="step-tag">Share This Device</div>
+                  <h4 class="sub-heading mt-6">Let Nearby Devices Connect</h4>
+                  <div class="toggle-row highlight-row mt-8">
+                    <div>
+                      <strong>Allow Connections on Wi-Fi</strong>
+                      <div class="muted-xs">Enables encrypted LAN listening &amp; peer discovery</div>
+                    </div>
+                    <label class="switch">
+                      <input type="checkbox" id="chk-peer-sharing-easy" />
+                      <span class="slider"></span>
+                    </label>
+                  </div>
+
+                  <div class="form-row mt-12">
+                    <label>Device Name</label>
+                    <div class="row-gap">
+                      <input type="text" id="my-node-name-input" placeholder="e.g. Justin's MacBook or Main PC" />
+                      <button type="button" id="btn-save-node-name" class="btn btn-secondary btn-sm">Save</button>
+                    </div>
+                  </div>
+
+                  <div class="share-address-box mt-12">
+                    <div class="row-between">
+                      <span class="muted-xs">Your Wi-Fi Share Address</span>
+                      <span id="my-share-lan-status" class="mini-pill pill-warn">Sharing OFF</span>
+                    </div>
+                    <div class="share-address-row mt-4">
+                      <code id="my-share-address">Detecting LAN IPv4...</code>
+                      <button type="button" id="btn-copy-share-addr" class="btn btn-secondary btn-xs">Copy</button>
+                    </div>
+                    <div class="muted-xs mt-6">Node: <strong id="my-node-name">jelSI-Local-Node</strong> · ID: <code id="my-node-id">--</code></div>
+                  </div>
+                </div>
+
+                <div class="connect-subcard">
+                  <div class="step-tag">Join a Device</div>
+                  <h4 class="sub-heading mt-6">Connect to Another Device on Wi-Fi</h4>
+                  <p class="muted-xs mt-4">Paste the share address shown on your other jelSI machine to exchange Hybrid PQC keys automatically.</p>
+                  <div class="form-row mt-10">
+                    <label>Device Share Address</label>
+                    <input type="url" id="peer-url-input" placeholder="e.g. http://192.168.1.42:8420" />
+                  </div>
+                  <div class="form-row">
+                    <label>Nickname <span class="muted-xs">(optional)</span></label>
+                    <input type="text" id="peer-name-input" placeholder="e.g. MacBook Pro" />
+                  </div>
+                  <button type="button" id="btn-peer-connect" class="btn btn-primary mt-8">Connect Device</button>
+                </div>
+              </div>
+
+              <!-- WAN PANEL (NIST PQC Hybrid) -->
+              <div id="connect-panel-wan" class="grid-2 mt-16 hidden">
+                <div class="connect-subcard">
+                  <div class="row-between">
+                    <div class="step-tag">Share Remote Access</div>
+                    <span class="mini-pill pill-ok" title="NIST FIPS 203 ML-KEM-768 + FIPS 204 ML-DSA-65 + Scrypt + AES-256-GCM">🛡️ NIST PQC Hybrid</span>
+                  </div>
+                  <h4 class="sub-heading mt-6">Create Encrypted Connection Key</h4>
+                  <p class="muted-xs mt-4">Auto-locates your Tailscale, tunnel, or public WAN IP and encrypts all parameters with <code>Scrypt + AES-256-GCM + ML-DSA-65</code>.</p>
+                  <div class="form-row mt-10">
+                    <label>Public / WAN Address</label>
+                    <div class="row-gap">
+                      <input type="url" id="wan-public-endpoint" placeholder="Click Auto-Detect or paste https://..." style="flex:1;" />
+                      <button type="button" id="btn-wan-detect-addr" class="btn btn-secondary btn-sm">🔍 Auto-Detect</button>
+                    </div>
+                    <div id="wan-detect-hint" class="muted-xs mt-4"></div>
+                  </div>
+                  <div class="form-row">
+                    <label>Passphrase <span class="muted-xs">(leave blank for auto-generated PQC Unlock PIN)</span></label>
+                    <input type="password" id="wan-invite-passphrase" placeholder="Optional custom passphrase" />
+                  </div>
+                  <details class="collab-options-disclosure mt-6">
+                    <summary>▸ Options (label, expiry &amp; permissions)</summary>
+                    <div class="grid-2-tight mt-8">
+                      <div class="form-row">
+                        <label>Label</label>
+                        <input type="text" id="wan-invite-label" placeholder="e.g. Home Workstation" />
+                      </div>
+                      <div class="form-row">
+                        <label>Expires (Hours)</label>
+                        <input type="number" id="wan-invite-hours" min="1" max="720" value="72" />
+                      </div>
+                    </div>
+                    <div class="row-gap-wrap mt-6">
+                      <label class="muted-xs"><input type="checkbox" id="wan-scope-delegation" checked /> Allow Mesh Tasks</label>
+                      <label class="muted-xs"><input type="checkbox" id="wan-scope-knowledge" checked /> Share Knowledge</label>
+                      <label class="muted-xs"><input type="checkbox" id="wan-scope-rpc" /> Allow RPC RAM Pool</label>
+                    </div>
+                  </details>
+                  <div class="row-gap mt-10">
+                    <button type="button" id="btn-wan-create-invite" class="btn btn-primary btn-sm">🔐 Generate PQC Connection Key</button>
+                  </div>
+                  <div id="wan-invite-output" class="share-address-box hidden mt-10">
+                    <div class="row-between">
+                      <span class="muted-xs">NIST PQC Connection Key</span>
+                      <button type="button" id="btn-wan-copy-invite" class="btn btn-secondary btn-xs">Copy Key</button>
+                    </div>
+                    <textarea id="wan-invite-token-out" rows="3" readonly class="mt-4" style="font-size:11px;"></textarea>
+                    <div id="wan-unlock-pin-row" class="row-between mt-6 hidden">
+                      <span class="muted-xs">Unlock PIN (send separately): <strong id="wan-unlock-pin-out">--</strong></span>
+                      <button type="button" id="btn-wan-copy-pin" class="btn btn-secondary btn-xs">Copy PIN</button>
+                    </div>
+                    <div class="muted-xs mt-4">Authorization Key: <code id="wan-auth-key-out">--</code></div>
+                  </div>
+                </div>
+
+                <div class="connect-subcard">
+                  <div class="step-tag">Join Remote Device</div>
+                  <h4 class="sub-heading mt-6">Pair with a PQC Connection Key</h4>
+                  <p class="muted-xs mt-4">Paste the <code>jelsi-key://v2p...</code> key from your remote device and enter its Unlock PIN or passphrase.</p>
+                  <div class="form-row mt-10">
+                    <label>Encrypted Connection Key</label>
+                    <textarea id="wan-accept-token" rows="3" placeholder="Paste jelsi-key://... here"></textarea>
+                  </div>
+                  <div class="form-row">
+                    <label>Unlock PIN or Passphrase</label>
+                    <input type="password" id="wan-accept-passphrase" placeholder="e.g. JELS-XXXX-XXXX-XXXX" />
+                  </div>
+                  <details class="collab-options-disclosure mt-6">
+                    <summary>▸ More options (nickname &amp; legacy auth key)</summary>
+                    <div class="form-row mt-8">
+                      <label>Local Nickname <span class="muted-xs">(optional)</span></label>
+                      <input type="text" id="wan-accept-nickname" placeholder="e.g. Office GPU Node" />
+                    </div>
+                    <div class="form-row">
+                      <label>Separate Authorization Key <span class="muted-xs">(legacy tokens only)</span></label>
+                      <input type="password" id="wan-accept-auth-key" placeholder="jelsi_auth_..." />
+                    </div>
+                  </details>
+                  <button type="button" id="btn-wan-accept-invite" class="btn btn-primary btn-sm mt-10">🌐 Verify &amp; Pair Remote Node</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Connected Devices & Peers List -->
+            <div class="card mb-16">
+              <div class="card-head">
+                <div>
+                  <h3 class="card-title">Connected Devices &amp; Peers</h3>
+                  <p class="muted-sm">Approve trusted devices, pull shared Knowledge Packs, or adjust delegation permissions.</p>
+                </div>
+                <button type="button" id="btn-queue-flush" class="btn btn-secondary btn-sm advanced-only">Flush Offline Queue</button>
+              </div>
+              <div id="peers-list" class="item-list"></div>
+            </div>
+
+            <!-- Live Interactive NodeMap -->
+            <div class="card hero-nodemap-card">
+              <div class="card-head">
+                <div>
+                  <span class="mini-pill pill-accent">jelMesh 2.0 · Live Topology</span>
+                  <h3 class="card-title mt-6">Connected Device NodeMap &amp; Compute Power</h3>
+                  <p class="muted-sm">Click any device to inspect hardware score, mounted Knowledge Packs, and permissions.</p>
+                </div>
+              </div>
+              <div id="mesh-nodemap-canvas" class="nodemap-canvas mt-12"></div>
+              <div id="mesh-nodemap-inspector" class="nodemap-inspector hidden mt-12"></div>
+            </div>
+          </div>
+
+          <!-- SUB-TAB 3: MESH SETTINGS (RPC Tensor Pool, Active WAN Keys & Direct Delegation) -->
+          <div id="collab-sub-settings" class="collab-subpanel hidden">
+            <div class="card mb-16">
+              <div class="row-between">
+                <div>
+                  <div class="step-tag">Distributed Compute · RPC Tensor Pool</div>
+                  <h3 class="card-title">Pooled GPU &amp; RAM Tensor Sharing (<code>ggml-rpc-server</code>)</h3>
+                </div>
+                <span id="rpc-worker-status" class="mini-pill pill-warn">RPC Worker OFF</span>
+              </div>
+              <p class="muted-sm mt-4">Share this machine's GPU/RAM with trusted jelMesh leaders so the mesh can load larger GGUF models (14B–32B+) split across devices.</p>
+              <div class="row-gap-wrap mt-10" style="align-items:center;">
+                <button type="button" id="btn-rpc-toggle" class="btn btn-secondary btn-sm">⚡ Start Local RPC Worker</button>
+                <span class="muted-xs">Endpoint: <code id="rpc-worker-endpoint">Not running</code></span>
+                <label class="cap-pill" style="cursor:pointer; margin-left:auto;">
+                  <input type="checkbox" id="chk-use-mesh-rpc-pool" />
+                  <span>Auto-Pool Online Peers' RPC Memory</span>
+                </label>
+              </div>
+            </div>
+
+            <div class="card mb-16">
+              <h3 class="card-title">Active Issued WAN Connection Keys</h3>
+              <p class="muted-sm">Revoke any previously generated Beyond-LAN PQC connection key at any time.</p>
+              <div id="wan-invites-list" class="item-list mt-8"></div>
+            </div>
+
+            <div class="card advanced-only">
+              <h3 class="card-title">Delegate Single Prompt to a Peer</h3>
+              <p class="muted-sm">Send a direct one-off prompt to a specific trusted peer.</p>
+              <div class="row-gap mt-8">
+                <select id="delegate-peer-select" class="select-sm"></select>
+                <input type="text" id="delegate-prompt-input" placeholder="Ask a trusted peer's jelSI..." />
+                <button type="button" id="btn-delegate-send" class="btn btn-secondary btn-sm">Send to Peer</button>
+              </div>
+              <pre id="delegate-out" class="code-out hidden"></pre>
+            </div>
+          </div>
+
+          <!-- SUB-TAB 4: POST-QUANTUM ENCRYPTED MESH TEAM CHAT -->
+          <div id="collab-sub-chat" class="collab-subpanel hidden">
+            <div class="card">
+              <div class="card-head">
+                <div>
+                  <span class="mini-pill pill-ok">🔐 NIST ML-KEM-768 + AES-256-GCM + ML-DSA-65</span>
+                  <h3 class="card-title mt-6">Mesh Team Chat (Post-Quantum Encrypted)</h3>
+                  <p class="muted-sm">Coordinate projects directly with connected jelSI users. Every message is end-to-end encrypted per peer with NIST Post-Quantum Cryptography and supports full emojis &amp; reactions.</p>
+                </div>
+                <div class="row-gap">
+                  <select id="mesh-chat-recipient" class="select-sm" style="max-width:200px;">
+                    <option value="">All Mesh Peers (Broadcast)</option>
+                  </select>
+                  <button type="button" id="btn-mesh-chat-refresh" class="btn btn-ghost btn-xs">Refresh</button>
+                </div>
+              </div>
+
+              <div id="mesh-chat-messages" class="mt-12" style="height:360px;overflow:auto;border:1px solid var(--border);border-radius:10px;padding:12px;background:var(--bg-elevated);display:flex;flex-direction:column;gap:10px;">
+                <div class="empty-state">No mesh chat messages yet. Say hello to your connected devices! 👋</div>
+              </div>
+
+              <div id="mesh-emoji-picker" class="hidden mt-8" style="display:flex;flex-wrap:wrap;gap:6px;padding:8px;border:1px solid var(--border);border-radius:10px;background:var(--bg-panel);"></div>
+
+              <div class="row-gap mt-10">
+                <button type="button" id="btn-mesh-emoji-toggle" class="btn btn-ghost btn-sm" title="Insert emoji">😊</button>
+                <input type="text" id="mesh-chat-input" spellcheck="true" lang="en" placeholder="Send a PQC-encrypted message to your mesh team… (Enter to send)" style="flex:1;" />
+                <button type="button" id="btn-mesh-chat-send" class="btn btn-primary btn-sm">Send 🔐</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 2B: COMPLETED COLLABORATIVE PROJECTS ==================== -->
+      <section id="tab-collab-history" class="tab-panel">
+        <header class="topbar">
+          <div class="topbar-left">
+            <button type="button" id="btn-back-to-collab" class="btn btn-secondary btn-sm">← Back to Collaborate</button>
+            <div>
+              <h1 class="page-title">Completed Collaborative Projects</h1>
+              <p class="page-sub">Inspect past jelMesh runs across all connected nodes — open outputs, download built apps &amp; files, copy prompts, follow up, or re-run.</p>
+            </div>
+          </div>
+          <div class="topbar-right">
+            <input type="text" id="mesh-jobs-search" placeholder="Filter projects..." style="max-width:220px; padding:6px 10px; font-size:12px;" />
+            <button type="button" id="btn-collab-sync-jobs" class="btn btn-secondary btn-sm">Sync from Peers</button>
+          </div>
+        </header>
+
+        <div class="scroll-body">
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h3 class="card-title">Project History</h3>
+                <p class="muted-sm">Click any project card to open the interactive popup with full outputs, per-node task logs, and downloadable deliverables.</p>
+              </div>
+              <button type="button" id="btn-back-to-collab-inline" class="btn btn-ghost btn-xs">← Return to Collaborate Workspace</button>
+            </div>
+            <div id="mesh-collab-jobs-list" class="collab-project-grid mt-12"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 3: KNOWLEDGE PACKS & FILES ==================== -->
+      <section id="tab-knowledge" class="tab-panel">
+        <header class="topbar">
+          <div class="topbar-left">
+            <button type="button" class="icon-btn btn-expand-sidebar" title="Show sidebar (Ctrl+B)" aria-label="Show sidebar">
+              <svg class="ic" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/><polyline points="13 9 16 12 13 15"/></svg>
+            </button>
+            <div>
+              <h1 class="page-title">Knowledge &amp; Learning</h1>
+              <p class="page-sub">Teach jelSI any new topic automatically, manage your expertise packs, or save permanent reference files.</p>
+            </div>
+          </div>
+          <div class="topbar-right">
+            <button type="button" id="btn-open-create-kpkg" class="btn btn-secondary btn-sm">
+              <svg class="ic-xs" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+              <span>Manual Pack</span>
+            </button>
+            <button type="button" id="btn-kpkg-import-trigger" class="btn btn-secondary btn-sm">
+              <svg class="ic-xs" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+              <span>Import .kpkg</span>
+            </button>
+            <input type="file" id="kpkg-upload-input" accept=".kpkg" class="hidden" />
+          </div>
+        </header>
+
+        <div class="subtab-bar" role="tablist">
+          <button type="button" class="subtab-btn active" data-subtab="kpkg">Expertise Packs (.kpkg)</button>
+          <button type="button" class="subtab-btn" data-subtab="files">Always-On Reference Files</button>
+          <button type="button" class="subtab-btn" data-subtab="memory">Memory &amp; Preferences</button>
+        </div>
+
+        <div class="scroll-body">
+          <!-- Subtab 2A: Autonomous Skill Builder + Knowledge Packs -->
+          <div class="subtab-pane active" id="subtab-kpkg">
+            <!-- Hero Autonomous Pack Builder -->
+            <div class="card autobuild-hero-card">
+              <div class="card-head">
+                <div>
+                  <span class="mini-pill pill-accent">✨ Autonomous Pack Builder</span>
+                  <h2 class="card-title mt-6">What should jelSI become an expert in?</h2>
+                  <p class="muted-sm">Type any topic — jelSI plans a curriculum, researches live Web 2.0 sources or your local folders, compiles a signed <code>.kpkg</code>, learns it automatically, and self-tests mastery.</p>
+                </div>
+              </div>
+              <div class="row-gap mt-8">
+                <input type="text" id="autobuild-topic" placeholder="e.g. AI and LLM development, Rust async systems, Roblox Luau, Organic Chemistry..." />
+                <select id="autobuild-depth" class="select-sm" style="max-width:265px;">
+                  <option value="standard">Standard (6 Technical Modules)</option>
+                  <option value="deep">Deep Expert / PhD (10 Modules + Q&amp;A)</option>
+                  <option value="mastery">Grandmaster / Principal (14 Modules · 3-Pass · Self-Verified)</option>
+                </select>
+                <button type="button" id="btn-autobuild-plan" class="btn btn-secondary btn-sm">Preview Plan</button>
+                <button type="button" id="btn-autobuild-run" class="btn btn-primary btn-sm">Build &amp; Learn Pack</button>
+              </div>
+              <div class="autobuild-sources-row mt-12">
+                <label class="cap-pill" title="Research authoritative docs, arXiv, Wikipedia, and StackOverflow (requires Online Mode)">
+                  <input type="checkbox" id="autobuild-use-web" checked />
+                  <span>🌐 Research Web (Online)</span>
+                </label>
+                <div class="autobuild-inline-input">
+                  <input type="text" id="autobuild-folder" placeholder="📁 Optional local folder of PDFs/code/notes (100% offline)" />
+                </div>
+                <div class="autobuild-inline-input">
+                  <input type="text" id="autobuild-seed-urls" placeholder="🔗 Optional Official Doc / GitHub URLs (comma-separated)" />
+                </div>
+                <select id="autobuild-peer" class="select-sm" style="max-width:210px;" title="Optionally consult a connected AI once and seal the knowledge offline forever">
+                  <option value="">🤝 No Peer AI (Local Only)</option>
+                </select>
+              </div>
+
+              <!-- Optional Curriculum Preview -->
+              <div id="autobuild-plan-preview" class="autobuild-plan-box hidden mt-12"></div>
+
+              <!-- Live Build Progress -->
+              <div id="autobuild-progress-wrap" class="autobuild-progress hidden mt-12">
+                <div class="row-between">
+                  <strong id="autobuild-progress-text">Preparing curriculum...</strong>
+                  <span id="autobuild-progress-pct" class="muted-xs">0%</span>
+                </div>
+                <div class="meter mt-6"><div id="autobuild-progress-bar" class="meter-fill" style="width:0%"></div></div>
+              </div>
+            </div>
+
+            <!-- Compact Drag-drop import strip -->
+            <div id="kpkg-dropzone" class="dropzone-compact mt-16" tabindex="0">
+              <svg class="ic-sm" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+              <span><strong>Have a <code>.kpkg</code> file?</strong> Drop it here or click to import — signatures verify and learning activates automatically.</span>
+            </div>
+
+            <div class="section-label-row mt-16">
+              <h3 class="sub-heading">Your Installed Expertise Packs</h3>
+              <span class="muted-xs">Toggle ON to activate &amp; learn · Export any pack to share with friends</span>
+            </div>
+            <div id="kpkg-op-status-wrap" class="autobuild-progress-box hidden mt-8" aria-live="polite">
+              <div class="row-between" style="gap:10px;">
+                <span id="kpkg-op-status-title" style="font-weight:600;font-size:13px;">Updating Knowledge Pack...</span>
+                <span class="muted-xs"><span id="kpkg-op-status-pct">0%</span> · <span id="kpkg-op-status-timer">0:00</span></span>
+              </div>
+              <div class="progress-track mt-6">
+                <div id="kpkg-op-status-bar" class="progress-fill" style="width:0%;transition:width 0.3s ease;"></div>
+              </div>
+              <div id="kpkg-op-status-text" class="muted-xs mt-6">Starting...</div>
+            </div>
+            <div id="kpkg-list" class="pack-grid mt-8"></div>
+
+            <!-- Pro-only Router Test Debugger -->
+            <div class="card advanced-only mt-16">
+              <div class="card-head">
+                <div>
+                  <h3 class="card-title">Semantic Pack Router Inspector</h3>
+                  <p class="muted-sm">Test which active <code>.kpkg</code> packs trigger for any prompt and inspect confidence scores.</p>
+                </div>
+              </div>
+              <div class="row-gap">
+                <input type="text" id="kpkg-route-input" placeholder="Test a prompt, e.g. 'How do Python 3.12 generics work?'" />
+                <button type="button" id="btn-kpkg-route-test" class="btn btn-secondary">Test Router</button>
+              </div>
+              <pre id="kpkg-route-out" class="code-out hidden"></pre>
+            </div>
+          </div>
+
+          <!-- Subtab 2B: Always-On Reference Files -->
+          <div class="subtab-pane" id="subtab-files">
+            <div class="info-banner">
+              <div class="info-banner-icon">
+                <svg class="ic" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>
+              </div>
+              <div class="info-banner-body">
+                <strong>Permanent Global Library:</strong> Files, notes, and web pages saved here stay searchable across <strong>every conversation</strong>. For a temporary file you only want to analyze in one chat, use <strong>Add File</strong> directly inside Chat.
+              </div>
+            </div>
+            <div class="grid-2 mt-12">
+              <div class="card">
+                <h3 class="card-title">Upload Files</h3>
+                <p class="muted-sm">Drop PDFs, rich documents (<code>.docx</code>), slide decks (<code>.pptx</code>), spreadsheets (<code>.xlsx</code>), Markdown, CSV, or code files. jelSI reads and cites them privately.</p>
+                <div id="grounding-dropzone" class="dropzone" tabindex="0">
+                  <svg class="ic-lg" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M12 18v-6M9 15h6"/></svg>
+                  <strong>Drop files here or click to browse</strong>
+                  <span class="muted-xs">PDF, DOCX, PPTX, XLSX, TXT, MD, CSV, JSON, Python, JS</span>
+                  <input type="file" id="grounding-file-input" class="hidden" multiple />
+                </div>
+                <div class="form-row mt-12">
+                  <label>Optional Tags <span class="muted-xs">(use <code>public</code> to allow sharing with friends)</span></label>
+                  <input type="text" id="grounding-upload-tags" placeholder="e.g. school, work, public" />
+                </div>
+              </div>
+
+              <div class="card">
+                <h3 class="card-title">Quick Note or Web Page</h3>
+                <p class="muted-sm">Paste study notes, project specs, or grab a reference web page (when Online).</p>
+                <div class="form-row">
+                  <label>Title</label>
+                  <input type="text" id="grounding-text-title" placeholder="e.g. Biology Chapter 4 Notes" />
+                </div>
+                <div class="form-row">
+                  <label>Content</label>
+                  <textarea id="grounding-text-body" rows="4" placeholder="Paste any text you want jelSI to know and cite..."></textarea>
+                </div>
+                <div class="row-gap">
+                  <input type="text" id="grounding-text-tags" placeholder="Tags (optional)" />
+                  <button type="button" id="btn-grounding-add-text" class="btn btn-primary">Save Note</button>
+                </div>
+                <div class="divider"></div>
+                <div class="row-gap">
+                  <input type="url" id="grounding-url-input" placeholder="https://example.com/article (requires Online Mode)" />
+                  <button type="button" id="btn-grounding-add-url" class="btn btn-secondary">Grab Page</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="card mt-16">
+              <div class="card-head">
+                <div>
+                  <h3 class="card-title">Your Saved Files &amp; Notes</h3>
+                  <p class="muted-sm">Toggle any document ON/OFF or test how jelSI searches them.</p>
+                </div>
+                <div class="row-gap">
+                  <input type="text" id="grounding-search-q" class="input-sm" placeholder="Test search across files..." />
+                  <button type="button" id="btn-grounding-search" class="btn btn-secondary btn-sm">Search</button>
+                </div>
+              </div>
+              <div id="grounding-search-results" class="search-results hidden"></div>
+              <div id="grounding-doc-list" class="item-list"></div>
+            </div>
+          </div>
+
+          <!-- Subtab 2C: Memory & Teaching -->
+          <div class="subtab-pane" id="subtab-memory">
+            <div class="grid-2">
+              <div class="card">
+                <h3 class="card-title">Things jelSI Remembers</h3>
+                <p class="muted-sm">Save personal facts or preferences (e.g. "I'm in 6th grade", "I prefer Python 3.12 with type hints").</p>
+                <div class="row-gap">
+                  <input type="text" id="memory-input" placeholder="Tell jelSI something to remember..." />
+                  <button type="button" id="btn-memory-add" class="btn btn-primary">Remember</button>
+                </div>
+                <div id="memory-list" class="item-list mt-12"></div>
+              </div>
+
+              <div class="card">
+                <h3 class="card-title">Teach jelSI a Better Answer</h3>
+                <p class="muted-sm">Give an example question and your ideal answer — jelSI immediately adapts its local memory and reranker.</p>
+                <div class="form-row">
+                  <label>When I ask...</label>
+                  <input type="text" id="teach-instruction" placeholder="e.g. How should you format my weekly status updates?" />
+                </div>
+                <div class="form-row">
+                  <label>Respond like this...</label>
+                  <textarea id="teach-output" rows="4" placeholder="Write the exact answer style or facts you want jelSI to learn..."></textarea>
+                </div>
+                <button type="button" id="btn-teach-save" class="btn btn-primary">Teach jelSI</button>
+                <div id="teach-stats" class="muted-xs mt-12"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 3: SHARE & OTHER AIs ==================== -->
+      <section id="tab-share" class="tab-panel">
+        <header class="topbar">
+          <div class="topbar-left">
+            <button type="button" class="icon-btn btn-expand-sidebar" title="Show sidebar (Ctrl+B)" aria-label="Show sidebar">
+              <svg class="ic" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/><polyline points="13 9 16 12 13 15"/></svg>
+            </button>
+            <div>
+              <h1 class="page-title">Other AIs (Multi-LLM)</h1>
+              <p class="page-sub">Connect local servers like Ollama &amp; LM Studio or cloud AIs for a second opinion right inside Chat.</p>
+            </div>
+          </div>
+        </header>
+
+        <div class="scroll-body">
+          <div class="subtab-pane active" id="subtab-other-ais">
+            <div class="info-banner">
+              <div class="info-banner-icon">
+                <svg class="ic" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+              </div>
+              <div class="info-banner-body">
+                <strong>Multi-LLM Council:</strong> Connect local tools like <strong>Ollama</strong> or <strong>LM Studio</strong> (works 100% offline!) or cloud AIs like <strong>ChatGPT / Claude / Gemini</strong> (when Online). Then toggle them on inside the Chat box anytime you want a second opinion!
+              </div>
+            </div>
+
+            <!-- 1-Click Quick-Connect Presets -->
+            <div class="preset-grid">
+              <button type="button" class="preset-card" data-ai-preset="ollama">
+                <div class="preset-badge badge-ok">Offline Local</div>
+                <strong>Ollama</strong>
+                <span>Connect models running in Ollama on this computer (<code>:11434</code>).</span>
+              </button>
+              <button type="button" class="preset-card" data-ai-preset="lmstudio">
+                <div class="preset-badge badge-ok">Offline Local</div>
+                <strong>LM Studio</strong>
+                <span>Connect LM Studio's local OpenAI server (<code>:1234</code>).</span>
+              </button>
+              <button type="button" class="preset-card" data-ai-preset="openai">
+                <div class="preset-badge badge-accent">Online Cloud</div>
+                <strong>ChatGPT / OpenAI</strong>
+                <span>Ask GPT models alongside jelSI using your OpenAI API key.</span>
+              </button>
+              <button type="button" class="preset-card" data-ai-preset="gemini">
+                <div class="preset-badge badge-accent">Online Cloud</div>
+                <strong>Gemini / Custom API</strong>
+                <span>Connect Gemini, Grok, OpenRouter, or any OpenAI-compatible AI.</span>
+              </button>
+            </div>
+
+            <div class="grid-2 mt-16">
+              <div class="card">
+                <h3 class="card-title">Add an AI Connection</h3>
+                <p class="muted-sm">Click any quick-setup card above to pre-fill, or enter details below.</p>
+                <form autocomplete="off" onsubmit="return false">
+                  <div class="form-row">
+                    <label>Display Name</label>
+                    <input type="text" id="conn-name" autocomplete="off" placeholder="e.g. My Ollama or ChatGPT" />
+                  </div>
+                  <div class="form-row">
+                    <label>Server Address (Base URL)</label>
+                    <input type="url" id="conn-url" autocomplete="off" placeholder="http://127.0.0.1:11434/v1" />
+                  </div>
+                  <div class="form-row">
+                    <label>Model ID</label>
+                    <input type="text" id="conn-model" autocomplete="off" placeholder="e.g. llama3.2, qwen3:8b, gpt-4o-mini" />
+                  </div>
+                  <div class="form-row">
+                    <label>API Key <span class="muted-xs">(leave blank for local Ollama / LM Studio)</span></label>
+                    <input type="password" id="conn-key" autocomplete="new-password" placeholder="sk-... (optional for local servers)" />
+                  </div>
+                  <button type="button" id="btn-conn-add" class="btn btn-primary">Connect AI</button>
+                </form>
+              </div>
+
+              <div class="card">
+                <div class="card-head">
+                  <div>
+                    <h3 class="card-title">Connected AIs</h3>
+                    <p class="muted-sm">Select these from the <strong>Other AIs</strong> button in Chat.</p>
+                  </div>
+                </div>
+                <div id="connectors-list" class="item-list"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 4: MODELS & LAB ==================== -->
+      <section id="tab-models" class="tab-panel">
+        <header class="topbar">
+          <div class="topbar-left">
+            <button type="button" class="icon-btn btn-expand-sidebar" title="Show sidebar (Ctrl+B)" aria-label="Show sidebar">
+              <svg class="ic" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/><polyline points="13 9 16 12 13 15"/></svg>
+            </button>
+            <div>
+              <h1 class="page-title simple-only">AI Models</h1>
+              <h1 class="page-title advanced-only">Models &amp; ML Studio</h1>
+              <p class="page-sub">Choose your local AI brain — optimized automatically for your GPU or CPU.</p>
+            </div>
+          </div>
+          <div class="topbar-right">
+            <button type="button" id="btn-models-engine-toggle" class="btn btn-primary btn-sm">Start Engine</button>
+          </div>
+        </header>
+
+        <div class="subtab-bar advanced-only" role="tablist">
+          <button type="button" class="subtab-btn active" data-subtab="models-store">AI Models</button>
+          <button type="button" class="subtab-btn" data-subtab="jelnet">jelNet-v2 &amp; LoRA Lab</button>
+          <button type="button" class="subtab-btn" data-subtab="evals">Datasets &amp; Evals</button>
+          <button type="button" class="subtab-btn" data-subtab="hardware">Hardware &amp; Storage</button>
+        </div>
+
+        <div class="scroll-body">
+          <!-- Subtab 4A: Models Store (Always visible in Everyday mode) -->
+          <div class="subtab-pane active" id="subtab-models-store">
+            <!-- Active Engine Summary Card -->
+            <div class="card hero-status-card">
+              <div class="hero-status-left">
+                <span class="mini-pill pill-accent" id="models-accel-badge">Hardware-Agnostic Auto</span>
+                <h2 id="models-active-name" class="mt-6">Qwen3-4B</h2>
+                <p id="models-engine-meta" class="muted-sm">Checking local runtime...</p>
+              </div>
+              <div class="hero-status-metrics">
+                <div class="stat-chip"><span>RAM Free</span><strong id="stat-ram-free">--</strong></div>
+                <div class="stat-chip"><span>Storage Free</span><strong id="stat-disk-free">--</strong></div>
+                <div class="stat-chip"><span>Runtime</span><strong id="stat-runtime-state">--</strong></div>
+              </div>
+            </div>
+
+            <div class="card mt-16">
+              <div class="card-head">
+                <div>
+                  <h3 class="card-title">Installed on This Computer</h3>
+                  <p class="muted-sm">Switch between installed local models in one click — works 100% offline.</p>
+                </div>
+              </div>
+              <div id="installed-models-list" class="item-list"></div>
+            </div>
+
+            <div class="card mt-16">
+              <div class="card-head">
+                <div>
+                  <h3 class="card-title">Recommended Models to Download</h3>
+                  <p class="muted-sm">Curated compact models verified to fit standard laptops (requires Online Mode to download).</p>
+                </div>
+              </div>
+              <div id="catalog-models-list" class="pack-grid"></div>
+            </div>
+          </div>
+
+          <!-- Subtab 4B: jelNet-v2 & LoRA Lab (Pro) -->
+          <div class="subtab-pane" id="subtab-jelnet">
+            <div class="grid-2">
+              <div class="card">
+                <h3 class="card-title">jelNet-v2 Built-in Local Transformer</h3>
+                <p class="muted-sm">Zero-dependency NumPy frontier micro-LLM (RMSNorm, QK-Norm, RoPE, GQA, Sparse Top-2 SwiGLU-MoE + hot-swappable `.kpkg` rank-8 LoRA adapters).</p>
+                <div id="micro-stats" class="stat-row mt-8"></div>
+                <div class="form-row mt-12">
+                  <label>Train on Custom Text or Grounding Corpus</label>
+                  <textarea id="micro-corpus-input" rows="3" placeholder="Optional custom training text (leave blank to train on all grounding docs + active packs)..."></textarea>
+                </div>
+                <div class="row-gap">
+                  <button type="button" id="btn-train-micro" class="btn btn-primary btn-sm">Train jelNet-v2</button>
+                  <button type="button" id="btn-train-reranker" class="btn btn-secondary btn-sm">Train Neural Reranker</button>
+                </div>
+                <div class="divider"></div>
+                <div class="row-gap">
+                  <input type="text" id="micro-prompt-input" placeholder="Test jelNet-v2 generation prompt..." />
+                  <button type="button" id="btn-micro-generate" class="btn btn-secondary btn-sm">Generate</button>
+                </div>
+                <pre id="micro-gen-out" class="code-out hidden"></pre>
+              </div>
+
+              <div class="card">
+                <h3 class="card-title">GGUF LoRA Adapters &amp; QLoRA Export</h3>
+                <p class="muted-sm">Hot-load fine-tuned <code>.gguf</code> LoRA adapters onto <code>llama.cpp</code> or export a reproducible QLoRA training script from your local dataset.</p>
+                <div class="row-gap">
+                  <button type="button" id="btn-lora-upload" class="btn btn-secondary btn-sm">Upload LoRA .gguf</button>
+                  <input type="file" id="lora-file-input" accept=".gguf,.bin" class="hidden" />
+                  <button type="button" id="btn-export-qlora" class="btn btn-secondary btn-sm">Export QLoRA Script</button>
+                </div>
+                <div id="lora-list" class="item-list mt-12"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Subtab 4C: Datasets & Eval Bench (Pro) -->
+          <div class="subtab-pane" id="subtab-evals">
+            <div class="grid-2">
+              <div class="card">
+                <div class="card-head">
+                  <div>
+                    <h3 class="card-title">SFT &amp; DPO Training Datasets</h3>
+                    <p class="muted-sm">Built automatically from your thumbs-up/down feedback, teachings, and active Knowledge Packs.</p>
+                  </div>
+                  <button type="button" id="btn-dedup-datasets" class="btn btn-secondary btn-xs">Deduplicate</button>
+                </div>
+                <div id="dataset-list" class="item-list"></div>
+              </div>
+
+              <div class="card">
+                <div class="card-head">
+                  <div>
+                    <h3 class="card-title">Local Eval Bench &amp; Quality Gate</h3>
+                    <p class="muted-sm">Behavioral quality &amp; non-regression suite (completeness, anti-substitution, JSON, sandbox Python &amp; rubric) run against your active model.</p>
+                  </div>
+                  <div class="row-gap">
+                    <button type="button" id="btn-eval-quality-gate" class="btn btn-primary btn-xs">🛡️ Run Quality Gate</button>
+                    <button type="button" id="btn-eval-run" class="btn btn-secondary btn-xs">Before/After Suite</button>
+                  </div>
+                </div>
+                <div class="form-row">
+                  <input type="text" id="eval-name" placeholder="Test case name" />
+                </div>
+                <div class="form-row">
+                  <input type="text" id="eval-prompt" placeholder="Prompt to test" />
+                </div>
+                <div class="row-gap">
+                  <input type="text" id="eval-keywords" placeholder="Expected keywords (comma-separated)" />
+                  <button type="button" id="btn-eval-add" class="btn btn-secondary btn-sm">Add Case</button>
+                </div>
+                <div id="eval-results" class="muted-xs mt-12"></div>
+                <div id="eval-list" class="item-list mt-8"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Subtab 4D: Hardware & Storage (Pro) -->
+          <div class="subtab-pane" id="subtab-hardware">
+            <div class="grid-2">
+              <div class="card">
+                <h3 class="card-title">Hardware Telemetry &amp; Resource Budgets</h3>
+                <p class="muted-sm">Adjust RAM and storage caps to keep jelSI lightweight on any laptop or workstation.</p>
+                <div id="hw-telemetry-grid" class="stat-row mt-8"></div>
+                <div class="form-row mt-12">
+                  <label>RAM Budget (GB): <strong id="lbl-ram-budget">16</strong></label>
+                  <input type="range" id="rng-ram-budget" min="4" max="128" step="1" value="16" />
+                </div>
+                <div class="form-row">
+                  <label>Storage Budget (GB): <strong id="lbl-storage-budget">100</strong></label>
+                  <input type="range" id="rng-storage-budget" min="20" max="2000" step="10" value="100" />
+                </div>
+                <div class="row-gap">
+                  <button type="button" id="btn-save-hw-limits" class="btn btn-primary btn-sm">Save Budgets</button>
+                  <button type="button" id="btn-export-pack" class="btn btn-secondary btn-sm">Export .jellmpack Backup</button>
+                </div>
+              </div>
+
+              <div class="card">
+                <div class="card-head">
+                  <div>
+                    <h3 class="card-title">External Storage Drives</h3>
+                    <p class="muted-sm">Store extra models or backups on a USB SSD, external drive, or NAS.</p>
+                  </div>
+                  <button type="button" id="btn-storage-discover" class="btn btn-secondary btn-xs">Scan Drives</button>
+                </div>
+                <div id="storage-discovered" class="item-list"></div>
+                <div class="divider"></div>
+                <div class="row-gap">
+                  <input type="text" id="storage-custom-path" placeholder="Custom folder path (e.g. D:\jelSI_Models)" />
+                  <button type="button" id="btn-storage-connect-path" class="btn btn-secondary btn-sm">Mount Folder</button>
+                </div>
+                <div id="storage-connections-list" class="item-list mt-12"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 5: SETTINGS & SAFETY ==================== -->
+      <section id="tab-settings" class="tab-panel">
+        <header class="topbar">
+          <div class="topbar-left">
+            <button type="button" class="icon-btn btn-expand-sidebar" title="Show sidebar (Ctrl+B)" aria-label="Show sidebar">
+              <svg class="ic" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/><polyline points="13 9 16 12 13 15"/></svg>
+            </button>
+            <div>
+              <h1 class="page-title">Settings &amp; Safety</h1>
+              <p class="page-sub">Customize privacy, safety guardrails, speed, and AI intelligence.</p>
+            </div>
+          </div>
+          <div class="topbar-right">
+            <button type="button" id="btn-save-all-settings" class="btn btn-primary btn-sm">Save Changes</button>
+          </div>
+        </header>
+
+        <div class="subtab-bar" role="tablist">
+          <button type="button" class="subtab-btn active" data-subtab="set-general">General &amp; Privacy</button>
+          <button type="button" class="subtab-btn" data-subtab="set-safety">Safety &amp; Rules</button>
+          <button type="button" class="subtab-btn" data-subtab="set-intelligence">Speed &amp; Intelligence</button>
+        </div>
+
+        <div class="scroll-body">
+          <!-- Subtab 5A: General & Privacy -->
+          <div class="subtab-pane active" id="subtab-set-general">
+            <div class="grid-2">
+              <div class="card">
+                <h3 class="card-title">Personalization</h3>
+                <div class="form-row">
+                  <label>Assistant Name</label>
+                  <input type="text" id="set-assistant-name" value="jelSI" />
+                </div>
+                <div class="form-row">
+                  <label>System Personality &amp; Instructions</label>
+                  <textarea id="set-system-prompt" rows="4"></textarea>
+                </div>
+                <div class="toggle-row">
+                  <div>
+                    <strong>Remember Important Facts Automatically</strong>
+                    <div class="muted-xs">Saves preferences you mention during chat</div>
+                  </div>
+                  <label class="switch"><input type="checkbox" id="set-auto-memory" checked /><span class="slider"></span></label>
+                </div>
+                <div class="toggle-row">
+                  <div>
+                    <strong>Auto-Compact Long Conversations</strong>
+                    <div class="muted-xs">Summarizes older turns so long chats stay fast</div>
+                  </div>
+                  <label class="switch"><input type="checkbox" id="set-auto-compact" checked /><span class="slider"></span></label>
+                </div>
+                <div class="divider mt-12"></div>
+                <div class="toggle-row highlight-row mt-10">
+                  <div>
+                    <strong>Developer Mode (Dev Studio)</strong>
+                    <div class="muted-xs">Unlocks dedicated Self-Diagnostics, Self-Upgrade &amp; Self-Rebuild workspace (separate from Chat)</div>
+                  </div>
+                  <label class="switch"><input type="checkbox" id="set-developer-mode" /><span class="slider"></span></label>
+                </div>
+                <div class="form-row mt-8">
+                  <label>jelSI Source Code Folder (for Dev Studio)</label>
+                  <input type="text" id="set-code-workspace-dir" placeholder="e.g. C:\path\to\jeLLM" />
+                </div>
+              </div>
+
+              <div class="card">
+                <h3 class="card-title">Internet &amp; Offline Privacy</h3>
+                <p class="muted-sm">When Offline Mode is ON, jelSI never accesses the network at all.</p>
+                <div class="toggle-row highlight-row">
+                  <div>
+                    <strong>Allow Online Mode (Web Search &amp; Downloads)</strong>
+                    <div class="muted-xs">Turn OFF for a strict 100% air-gapped setup</div>
+                  </div>
+                  <label class="switch"><input type="checkbox" id="set-internet-enabled" /><span class="slider"></span></label>
+                </div>
+                <div class="toggle-row">
+                  <div>
+                    <strong>Auto-Search Web When Needed</strong>
+                    <div class="muted-xs">Only applies when Online Mode is active</div>
+                  </div>
+                  <label class="switch"><input type="checkbox" id="set-auto-search" /><span class="slider"></span></label>
+                </div>
+                <div class="toggle-row">
+                  <div>
+                    <strong>Deep 2-Hop Web Scrape &amp; Passage Rerank</strong>
+                    <div class="muted-xs">Extracts clean articles/tables and ranks exact passages from deep inside pages</div>
+                  </div>
+                  <label class="switch"><input type="checkbox" id="set-deep-web" checked /><span class="slider"></span></label>
+                </div>
+                <div class="toggle-row">
+                  <div>
+                    <strong>JavaScript Page Scraping (Headless QtWebEngine)</strong>
+                    <div class="muted-xs">Auto-renders modern React/JS sites when static scraping returns empty HTML</div>
+                  </div>
+                  <label class="switch"><input type="checkbox" id="set-js-scrape" checked /><span class="slider"></span></label>
+                </div>
+                <div class="grid-2-tight mt-8 advanced-only">
+                  <div class="form-row">
+                    <label>Brave Search API Key <span class="muted-xs">(optional)</span></label>
+                    <input type="password" id="set-brave-key" placeholder="BSA..." autocomplete="off" />
+                  </div>
+                  <div class="form-row">
+                    <label>Tavily Search API Key <span class="muted-xs">(optional)</span></label>
+                    <input type="password" id="set-tavily-key" placeholder="tvly-..." autocomplete="off" />
+                  </div>
+                </div>
+                <div class="form-row advanced-only">
+                  <label>Self-Hosted SearXNG URL <span class="muted-xs">(optional)</span></label>
+                  <input type="text" id="set-searxng-url" placeholder="e.g. http://localhost:8080" />
+                </div>
+                <div class="form-row mt-12">
+                  <label>Blocked Domains <span class="muted-xs">(comma-separated)</span></label>
+                  <input type="text" id="set-blocked-domains" placeholder="localhost, 127.0.0.1" />
+                </div>
+                <div class="form-row advanced-only">
+                  <label>Allowed Domains Only <span class="muted-xs">(optional allowlist)</span></label>
+                  <input type="text" id="set-allowed-domains" placeholder="Leave blank to allow any non-blocked site" />
+                </div>
+              </div>
+            </div>
+
+            <!-- Appearance & Custom Color Palette -->
+            <div class="card mt-16">
+              <div class="card-head">
+                <div>
+                  <h3 class="card-title">🎨 Appearance &amp; Color Palette</h3>
+                  <p class="muted-sm">Choose from 11 prebuilt color schemes or customize individual display components and save your own presets.</p>
+                </div>
+                <div class="row-gap">
+                  <button type="button" id="btn-palette-reset" class="btn btn-ghost btn-xs">Reset Default</button>
+                  <button type="button" id="btn-palette-save" class="btn btn-primary btn-xs">Save Color Choices</button>
+                </div>
+              </div>
+
+              <div id="palette-presets-grid" class="palette-grid"></div>
+
+              <div class="divider mt-14"></div>
+              <h4 class="sub-heading mt-10">Customize Individual Display Components</h4>
+              <div class="color-picker-grid">
+                <label class="color-picker-item"><span>Main Background</span><input type="color" id="clr-bg-canvas" data-css-var="--bg-canvas" /></label>
+                <label class="color-picker-item"><span>Sidebar</span><input type="color" id="clr-bg-sidebar" data-css-var="--bg-sidebar" /></label>
+                <label class="color-picker-item"><span>Cards &amp; Panels</span><input type="color" id="clr-bg-surface" data-css-var="--bg-surface" /></label>
+                <label class="color-picker-item"><span>Modals &amp; Elevated</span><input type="color" id="clr-bg-elevated" data-css-var="--bg-elevated" /></label>
+                <label class="color-picker-item"><span>Inputs &amp; Composer</span><input type="color" id="clr-bg-input" data-css-var="--bg-input" /></label>
+                <label class="color-picker-item"><span>Primary Text</span><input type="color" id="clr-text-1" data-css-var="--text-1" /></label>
+                <label class="color-picker-item"><span>Secondary Text</span><input type="color" id="clr-text-2" data-css-var="--text-2" /></label>
+                <label class="color-picker-item"><span>Accent &amp; Buttons</span><input type="color" id="clr-accent" data-css-var="--accent" /></label>
+              </div>
+
+              <div class="row-gap mt-12">
+                <input type="text" id="palette-custom-name" placeholder="Name your custom color scheme (e.g. My Neon Setup)..." style="max-width:300px;" />
+                <button type="button" id="btn-palette-save-preset" class="btn btn-secondary btn-xs">+ Save as Custom Preset</button>
+              </div>
+              <div id="palette-saved-list" class="palette-grid mt-10"></div>
+            </div>
+          </div>
+
+          <!-- Subtab 5B: Safety & Rules -->
+          <div class="subtab-pane" id="subtab-set-safety">
+            <div class="grid-2">
+              <div class="card">
+                <h3 class="card-title">1-Click Safety Protections</h3>
+                <div class="toggle-row">
+                  <div>
+                    <strong>Enable Guardrails</strong>
+                    <div class="muted-xs">Master switch for local safety &amp; privacy checks</div>
+                  </div>
+                  <label class="switch"><input type="checkbox" id="gr-enabled" checked /><span class="slider"></span></label>
+                </div>
+                <div class="toggle-row">
+                  <div>
+                    <strong>Protect Personal Info (PII Redaction)</strong>
+                    <div class="muted-xs">Automatically hides emails, phone numbers, and keys from external calls</div>
+                  </div>
+                  <label class="switch"><input type="checkbox" id="gr-pii-in" checked /><span class="slider"></span></label>
+                </div>
+                <div class="toggle-row">
+                  <div>
+                    <strong>Block Prompt Injection Attacks</strong>
+                    <div class="muted-xs">Protects jelSI from hidden commands inside uploaded files or web pages</div>
+                  </div>
+                  <label class="switch"><input type="checkbox" id="gr-injection" checked /><span class="slider"></span></label>
+                </div>
+                <div class="toggle-row">
+                  <div>
+                    <strong>Strict Mode</strong>
+                    <div class="muted-xs">Extra cautious filtering for kids or sensitive work environments</div>
+                  </div>
+                  <label class="switch"><input type="checkbox" id="gr-strict" /><span class="slider"></span></label>
+                </div>
+                <div class="toggle-row">
+                  <div>
+                    <strong>Filter Shared Peer Data</strong>
+                    <div class="muted-xs">Scans knowledge shared over jelMesh before sending</div>
+                  </div>
+                  <label class="switch"><input type="checkbox" id="gr-cluster-filter" checked /><span class="slider"></span></label>
+                </div>
+              </div>
+
+              <div class="card">
+                <h3 class="card-title">Custom Rules &amp; Blocked Topics</h3>
+                <div class="form-row">
+                  <label>Blocked Topics or Keywords <span class="muted-xs">(comma-separated)</span></label>
+                  <input type="text" id="gr-blocked-topics" placeholder="e.g. spoilers, gambling" />
+                </div>
+                <div class="form-row">
+                  <label>Your Custom Rules <span class="muted-xs">(one rule per line)</span></label>
+                  <textarea id="gr-custom-rules" rows="5" placeholder="Always explain things politely and clearly."></textarea>
+                </div>
+                <div class="advanced-only mt-12">
+                  <div class="divider"></div>
+                  <label>Test Guardrails</label>
+                  <div class="row-gap mt-6">
+                    <input type="text" id="gr-test-input" placeholder="Test any phrase against your active rules..." />
+                    <button type="button" id="btn-gr-test" class="btn btn-secondary btn-sm">Test</button>
+                  </div>
+                  <pre id="gr-test-out" class="code-out hidden"></pre>
+                </div>
+              </div>
+            </div>
+
+            <div class="card advanced-only mt-16">
+              <div class="card-head">
+                <h3 class="card-title">Safety Audit Log</h3>
+                <button type="button" id="btn-gr-clear-audit" class="btn btn-ghost btn-xs">Clear Log</button>
+              </div>
+              <div id="gr-audit-list" class="item-list"></div>
+            </div>
+          </div>
+
+          <!-- Subtab 5C: Speed & Intelligence -->
+          <div class="subtab-pane" id="subtab-set-intelligence">
+            <div class="grid-2">
+              <div class="card">
+                <h3 class="card-title">Smart Accuracy Boosters</h3>
+                <p class="muted-sm">Research-backed local systems that make compact models dramatically smarter — all 100% offline.</p>
+
+                <div class="toggle-row">
+                  <div>
+                    <strong>Smart Difficulty Router</strong>
+                    <div class="muted-xs">Answers easy questions fast (3–9s) and auto-engages Deep Think for hard problems</div>
+                  </div>
+                  <label class="switch"><input type="checkbox" id="set-smart-route" checked /><span class="slider"></span></label>
+                </div>
+                <div class="toggle-row">
+                  <div>
+                    <strong>Offline Math &amp; Logic Sandbox</strong>
+                    <div class="muted-xs">Verifies math &amp; probability deterministically inside an isolated local Python sandbox</div>
+                  </div>
+                  <label class="switch"><input type="checkbox" id="set-math-sandbox" checked /><span class="slider"></span></label>
+                </div>
+                <div class="toggle-row">
+                  <div>
+                    <strong>Automatic Code Self-Repair</strong>
+                    <div class="muted-xs">Checks generated Python with static AST inspection and fixes syntax issues automatically</div>
+                  </div>
+                  <label class="switch"><input type="checkbox" id="set-code-repair" checked /><span class="slider"></span></label>
+                </div>
+                <div class="toggle-row">
+                  <div>
+                    <strong>Self-Consistency Double-Check</strong>
+                    <div class="muted-xs">Cross-verifies high-stakes Deep Think answers when uncertain</div>
+                  </div>
+                  <label class="switch"><input type="checkbox" id="set-self-consistency" checked /><span class="slider"></span></label>
+                </div>
+                <div class="toggle-row">
+                  <div>
+                    <strong>Specialist Model Auto-Switch</strong>
+                    <div class="muted-xs">Automatically switches between installed reasoning/coding models when helpful</div>
+                  </div>
+                  <label class="switch"><input type="checkbox" id="set-auto-specialist" /><span class="slider"></span></label>
+                </div>
+              </div>
+
+              <div class="card">
+                <h3 class="card-title">Hardware &amp; Engine Tuning</h3>
+                <p class="muted-sm">Auto mode safely optimizes for NVIDIA CUDA, Apple Metal, AMD/Intel Vulkan, or CPU-only laptops.</p>
+
+                <div class="form-row">
+                  <label>GPU Acceleration</label>
+                  <select id="set-gpu-layers">
+                    <option value="-1">Auto (Recommended — VRAM-aware GPU + CPU fallback)</option>
+                    <option value="0">CPU Only (Safe Mode)</option>
+                    <option value="99">Force Full GPU Offload</option>
+                  </select>
+                </div>
+                <div class="form-row">
+                  <label>Draftless N-Gram Speedup (Stanford Self-Speculation)</label>
+                  <select id="set-spec-ngram">
+                    <option value="auto">Auto (Best Throughput — Off on GPU, ngram-simple on CPU)</option>
+                    <option value="ngram-map-k4v,ngram-cache">ngram-map-k4v + Persistent Cache (Copy-Heavy Refactoring)</option>
+                    <option value="ngram-map-k">ngram-map-k (Fast Hash)</option>
+                    <option value="ngram-simple">ngram-simple (Lightweight CPU)</option>
+                    <option value="off">Off</option>
+                  </select>
+                </div>
+                <div class="form-row">
+                  <label>KV Cache Compression (MIT KIVI Asymmetric)</label>
+                  <select id="set-kv-quant">
+                    <option value="kivi_q8_q4">KIVI Asymmetric K=q8_0 / V=q4_0 (Recommended — Saves ~38% KV RAM)</option>
+                    <option value="q8_0">Symmetric q8_0 / q8_0 (High Precision)</option>
+                    <option value="q4_0">Ultra-Compact q4_0 / q4_0 (Tiny RAM)</option>
+                    <option value="f16">Uncompressed f16 (Max RAM)</option>
+                  </select>
+                </div>
+                <div class="grid-2-tight">
+                  <div class="form-row">
+                    <label>Context Window</label>
+                    <input type="number" id="set-ctx" min="1024" max="32768" step="1024" value="8192" />
+                  </div>
+                  <div class="form-row">
+                    <label>Max Reply Tokens</label>
+                    <input type="number" id="set-max-tokens" min="128" max="8192" step="128" value="1536" />
+                  </div>
+                  <div class="form-row">
+                    <label>Thinking Budget</label>
+                    <input type="number" id="set-reasoning-budget" min="0" max="4096" step="60" value="420" />
+                  </div>
+                  <div class="form-row">
+                    <label>Creativity (Temp)</label>
+                    <input type="number" id="set-temp" min="0" max="1.5" step="0.05" value="0.65" />
+                  </div>
+                </div>
+                <div class="toggle-row mt-8">
+                  <div>
+                    <strong>Predictive Prompt Pre-Warming (Radix KV)</strong>
+                    <div class="muted-xs">Pre-warms conversation KV cache &amp; local RAG while you type for lower TTFT</div>
+                  </div>
+                  <label class="switch"><input type="checkbox" id="set-prewarm" checked /><span class="slider"></span></label>
+                </div>
+                <div class="toggle-row">
+                  <div>
+                    <strong>Persistent N-Gram Speculation Cache</strong>
+                    <div class="muted-xs">Remembers frequent phrasing &amp; code patterns across sessions (0 extra VRAM)</div>
+                  </div>
+                  <label class="switch"><input type="checkbox" id="set-ngram-cache" checked /><span class="slider"></span></label>
+                </div>
+                <div class="toggle-row">
+                  <div>
+                    <strong>Adaptive Thinking Gating (2–3× Faster Chat)</strong>
+                    <div class="muted-xs">Uses fast <code>/no_think</code> on everyday prompts and full <code>&lt;think&gt;</code> on math, code &amp; logic</div>
+                  </div>
+                  <label class="switch"><input type="checkbox" id="set-adaptive-think" checked /><span class="slider"></span></label>
+                </div>
+                <div class="toggle-row">
+                  <div>
+                    <strong>Low-RAM Fast Prompt Budget (8–16 GB Friendly)</strong>
+                    <div class="muted-xs">Strips stale <code>&lt;think&gt;</code> blocks from history and clamps runaway context to prevent timeouts</div>
+                  </div>
+                  <label class="switch"><input type="checkbox" id="set-low-ram-budget" checked /><span class="slider"></span></label>
+                </div>
+                <div class="toggle-row highlight-row mt-8">
+                  <div>
+                    <strong>Auto-Matched Speculative Draft Accelerator (1.4–2× tok/s)</strong>
+                    <div class="muted-xs">Auto-pairs a tiny 400 MB same-tokenizer draft model (e.g. Qwen3-0.6B) when RAM allows</div>
+                  </div>
+                  <div class="row-gap">
+                    <button type="button" id="btn-download-draft-accel" class="btn btn-secondary btn-xs">⚡ Download Qwen3-0.6B</button>
+                    <label class="switch"><input type="checkbox" id="set-auto-draft" checked /><span class="slider"></span></label>
+                  </div>
+                </div>
+                <div class="toggle-row mt-8 advanced-only">
+                  <div>
+                    <strong>Dense Local GGUF Embeddings</strong>
+                    <div class="muted-xs">Use <code>nomic-embed-text-v1.5</code> embeddings for large document libraries</div>
+                  </div>
+                  <label class="switch"><input type="checkbox" id="set-gguf-embed" /><span class="slider"></span></label>
+                </div>
+              </div>
+            </div>
+
+            <div class="grid-2 mt-16">
+              <div class="card">
+                <h3 class="card-title">Local Tool-Calling Agent &amp; Workspace</h3>
+                <p class="muted-sm">Gives jelSI multi-step local tools (CSV/JSON Data Sandbox, date/time, web research, and optional scoped folder inspection) with zero slowdown on everyday chat.</p>
+                <div class="toggle-row">
+                  <div>
+                    <strong>Multi-Step Tool-Calling Agent</strong>
+                    <div class="muted-xs">Automatically activates only when analyzing files, workspace folders, or MCP tools</div>
+                  </div>
+                  <label class="switch"><input type="checkbox" id="set-agent-enabled" checked /><span class="slider"></span></label>
+                </div>
+                <div class="form-row mt-8">
+                  <label>Approved Workspace Folder <span class="muted-xs">(optional, read-only by default)</span></label>
+                  <div class="row-gap">
+                    <input type="text" id="set-workspace-dir" placeholder="e.g. C:\Users\you\Projects\my-app" style="flex:1;" />
+                    <button type="button" id="btn-pick-workspace-dir" class="btn btn-secondary btn-sm">Browse…</button>
+                  </div>
+                </div>
+                <div class="toggle-row">
+                  <div>
+                    <strong>Allow Workspace File Edits</strong>
+                    <div class="muted-xs">Off by default — enables surgical diff patching with automatic backups &amp; syntax rollback</div>
+                  </div>
+                  <label class="switch"><input type="checkbox" id="set-workspace-write" /><span class="slider"></span></label>
+                </div>
+                <div class="toggle-row">
+                  <div>
+                    <strong>Allow Safe Test &amp; Build Commands</strong>
+                    <div class="muted-xs">Off by default — lets jelSI run allowlisted dev checks (<code>pytest</code>, <code>node --check</code>, <code>npm test</code>, <code>git diff</code>) to verify fixes</div>
+                  </div>
+                  <label class="switch"><input type="checkbox" id="set-workspace-cmds" /><span class="slider"></span></label>
+                </div>
+
+                <div class="divider mt-12"></div>
+                <div class="card-head mt-8">
+                  <h4 class="sub-heading">Project Episodic Memory <span class="muted-xs">(persistent workspace conventions &amp; decisions)</span></h4>
+                  <button type="button" id="btn-project-memory-refresh" class="btn btn-ghost btn-xs">Refresh</button>
+                </div>
+                <div class="row-gap mt-6">
+                  <select id="project-memory-kind" class="select-sm" style="max-width:130px;">
+                    <option value="convention">Convention</option>
+                    <option value="architecture">Architecture</option>
+                    <option value="decision">Decision</option>
+                    <option value="bugfix">Bug Fix</option>
+                  </select>
+                  <input type="text" id="project-memory-input" placeholder="e.g. Always run pytest -q after editing core modules" style="flex:1;" />
+                  <button type="button" id="btn-project-memory-add" class="btn btn-secondary btn-sm">Add Note</button>
+                </div>
+                <div id="project-memory-list" class="item-list scroll-y-max mt-8" style="max-height:160px;"></div>
+
+                <div class="divider mt-12"></div>
+                <div class="card-head mt-8">
+                  <h4 class="sub-heading">Git Safety &amp; Atomic Diff Proposals</h4>
+                  <div class="row-gap">
+                    <span id="ws-git-badge" class="mini-pill pill-warn">Git: --</span>
+                    <button type="button" id="btn-ws-git-status" class="btn btn-ghost btn-xs">Check Git</button>
+                    <button type="button" id="btn-ws-git-checkpoint" class="btn btn-secondary btn-xs">Save Checkpoint</button>
+                    <button type="button" id="btn-ws-proposals-refresh" class="btn btn-ghost btn-xs">Refresh Diffs</button>
+                  </div>
+                </div>
+                <div id="ws-proposals-list" class="item-list scroll-y-max mt-8" style="max-height:240px;"></div>
+              </div>
+
+              <!-- Local Skills & Slash-Command Playbooks -->
+              <div class="card">
+                <h3 class="card-title">Local Skills &amp; Slash Commands (<code>data/skills/*.md</code>)</h3>
+                <p class="muted-sm">Teach jelSI repeatable procedures &amp; rules without retraining. Trigger with <code>/plan</code>, <code>/review</code>, <code>/test</code>, <code>/doc</code>, <code>/learn</code>, <code>/parallel</code>, or your own custom skills.</p>
+                <div class="grid-2-tight mt-8">
+                  <div class="form-row">
+                    <label>Skill Name</label>
+                    <input type="text" id="skill-name" placeholder="e.g. FastAPI Security Checklist" />
+                  </div>
+                  <div class="form-row">
+                    <label>Slash Command <span class="muted-xs">(e.g. sec)</span></label>
+                    <input type="text" id="skill-cmd" placeholder="e.g. sec" />
+                  </div>
+                </div>
+                <div class="form-row">
+                  <label>Auto-Trigger Keywords <span class="muted-xs">(comma-separated, optional)</span></label>
+                  <input type="text" id="skill-triggers" placeholder="e.g. auth, jwt, security audit" />
+                </div>
+                <div class="form-row">
+                  <label>Skill Instructions (Markdown)</label>
+                  <textarea id="skill-instructions" rows="2" placeholder="Step-by-step playbook instructions jelSI should follow..."></textarea>
+                </div>
+                <button type="button" id="btn-skill-save" class="btn btn-secondary btn-sm">Save Local Skill</button>
+                <div id="skills-list" class="item-list scroll-y-max mt-10" style="max-height:180px;"></div>
+              </div>
+
+              <!-- Local Scheduled Automations & Folder Watchers -->
+              <div class="card">
+                <h3 class="card-title">Scheduled Automations &amp; Folder Watchers</h3>
+                <p class="muted-sm">Run recurring local prompts, allowlisted test commands, or folder-change watchers with 0% idle CPU.</p>
+                <div class="grid-2-tight mt-8">
+                  <div class="form-row">
+                    <label>Name</label>
+                    <input type="text" id="auto-name" placeholder="e.g. Nightly Pytest Check" />
+                  </div>
+                  <div class="form-row">
+                    <label>Trigger Type</label>
+                    <select id="auto-trigger">
+                      <option value="interval">Every N Minutes</option>
+                      <option value="cron">5-Field Cron (e.g. 0 8 * * *)</option>
+                      <option value="watch">Workspace Folder Change</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="grid-2-tight">
+                  <div class="form-row">
+                    <label>Schedule or Watch Folder</label>
+                    <input type="text" id="auto-schedule" placeholder="60  (or 0 8 * * *  or folder path)" />
+                  </div>
+                  <div class="form-row">
+                    <label>Action</label>
+                    <select id="auto-action">
+                      <option value="chat_prompt">Run Local jelSI Prompt</option>
+                      <option value="workspace_cmd">Run Allowlisted Workspace Cmd</option>
+                      <option value="kpkg_audit">Audit Local Knowledge Packs</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="form-row">
+                  <label>Prompt or Command</label>
+                  <input type="text" id="auto-payload" placeholder="e.g. python -m pytest -q  or  Summarize recent notes" />
+                </div>
+                <button type="button" id="btn-auto-create" class="btn btn-secondary btn-sm">Create Automation</button>
+                <div id="automations-list" class="item-list scroll-y-max mt-10" style="max-height:170px;"></div>
+                <div id="automations-runs-list" class="item-list scroll-y-max mt-8" style="max-height:120px;"></div>
+              </div>
+
+              <!-- Optional Local Voice (0 MB Base + 1-Click Local Whisper STT) -->
+              <div class="card">
+                <div class="row-between">
+                  <h3 class="card-title">Local Voice (Read-Aloud &amp; Offline Mic Dictation)</h3>
+                  <span id="voice-status-badge" class="mini-pill pill-ok">Read-Aloud Ready · 0 MB</span>
+                </div>
+                <p class="muted-sm mt-4">Read-Aloud TTS works offline out of the box (0 MB). Click below for 1-click installation of the 100% offline local Whisper engine (<code>whisper-cli</code> + <code>ggml-tiny.en.bin</code>) so the Chat Mic button transcribes privately on your device.</p>
+                <div class="row-gap-wrap mt-8">
+                  <button type="button" id="btn-voice-oneclick-setup" class="btn btn-primary btn-xs">🎙️ 1-Click Install Local Whisper Engine</button>
+                  <span id="voice-setup-msg" class="muted-xs"></span>
+                </div>
+                <div id="voice-models-list" class="item-list mt-8"></div>
+              </div>
+
+              <div class="card">
+                <h3 class="card-title">MCP Tool Servers (Model Context Protocol)</h3>
+                <p class="muted-sm">Connect local <code>stdio</code> or HTTP MCP servers (Git, SQLite, Calendar, custom tools). Zero idle RAM — started only when used.</p>
+                <div class="grid-2-tight mt-8">
+                  <div class="form-row">
+                    <label>Server Name</label>
+                    <input type="text" id="mcp-name" placeholder="e.g. Local Git MCP" />
+                  </div>
+                  <div class="form-row">
+                    <label>Transport</label>
+                    <select id="mcp-transport">
+                      <option value="stdio">Local Process (stdio)</option>
+                      <option value="http">HTTP Endpoint (JSON-RPC)</option>
+                    </select>
+                  </div>
+                </div>
+                <div id="mcp-stdio-fields" class="grid-2-tight">
+                  <div class="form-row">
+                    <label>Command</label>
+                    <input type="text" id="mcp-cmd" placeholder="e.g. python or npx" />
+                  </div>
+                  <div class="form-row">
+                    <label>Arguments</label>
+                    <input type="text" id="mcp-args" placeholder="e.g. -m my_mcp_server" />
+                  </div>
+                </div>
+                <div id="mcp-http-fields" class="form-row hidden">
+                  <label>Server URL</label>
+                  <input type="text" id="mcp-url" placeholder="e.g. http://127.0.0.1:8765/mcp" />
+                </div>
+                <div class="row-gap">
+                  <button type="button" id="btn-mcp-add" class="btn btn-secondary btn-sm">Add MCP Server</button>
+                </div>
+                <div id="mcp-servers-list" class="item-list mt-12"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 6: DEVELOPER MODE / DEV STUDIO ==================== -->
+      <section id="tab-dev-studio" class="tab-panel">
+        <header class="topbar">
+          <div class="topbar-left">
+            <button type="button" class="icon-btn btn-expand-sidebar" title="Show sidebar (Ctrl+B)" aria-label="Show sidebar">
+              <svg class="ic" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/><polyline points="13 9 16 12 13 15"/></svg>
+            </button>
+            <div>
+              <h1 class="page-title">Dev Studio <span class="mini-pill pill-accent">Developer Mode</span></h1>
+              <p class="page-sub">Dedicated workspace for jelSI self-diagnostics, autonomous self-repair, backups, and self-rebuild (isolated from regular Chat).</p>
+            </div>
+          </div>
+          <div class="topbar-right row-gap">
+            <button type="button" id="btn-dev-refresh" class="btn btn-ghost btn-sm">🔍 Refresh Diagnostics</button>
+            <button type="button" id="btn-dev-undo-last" class="btn btn-secondary btn-sm">↩️ Undo Last Patch</button>
+            <button type="button" id="btn-dev-rebuild" class="btn btn-primary btn-sm">🔨 Rebuild jelSI.exe</button>
+          </div>
+        </header>
+
+        <div class="scroll-body">
+          <div id="dev-rebuild-banner" class="card hidden mb-12" style="border-color:var(--accent);">
+            <div class="row-between">
+              <div>
+                <strong id="dev-rebuild-title">Rebuild Status</strong>
+                <div id="dev-rebuild-msg" class="muted-xs"></div>
+              </div>
+              <span id="dev-rebuild-pct" class="mini-pill pill-accent">0%</span>
+            </div>
+            <div id="dev-rebuild-script" class="muted-xs mt-8"></div>
+          </div>
+
+          <div class="grid-2">
+            <!-- Left: Dedicated Self-Diagnose & Self-Upgrade Console -->
+            <div class="card">
+              <h3 class="card-title">Self-Diagnostics &amp; Autonomous Self-Upgrade</h3>
+              <p class="muted-sm">All self-code inspection and patching runs here with automatic timestamped backups, syntax checks, and targeted pytest rollback protection.</p>
+
+              <div class="row-gap-wrap mt-10">
+                <button type="button" class="btn btn-sm btn-primary dev-mode-btn active" data-dev-mode="patch">🛠️ Patch &amp; Verify</button>
+                <button type="button" class="btn btn-sm btn-ghost dev-mode-btn" data-dev-mode="diagnose">🔍 Diagnose Only (Read-Only)</button>
+              </div>
+
+              <div class="toggle-row mt-10">
+                <div>
+                  <strong>Optional: Consult jelMesh Peers</strong>
+                  <div id="dev-mesh-peers-hint" class="muted-xs">Use connected mesh nodes for architecture advice on large refactors (0 online)</div>
+                </div>
+                <label class="switch"><input type="checkbox" id="dev-use-mesh" /><span class="slider"></span></label>
+              </div>
+
+              <div class="form-row mt-10">
+                <label>Troubleshooting Question or Self-Upgrade Instruction</label>
+                <textarea id="dev-studio-prompt" rows="4" placeholder="Examples:&#10;• Inspect recent runtime errors and explain why they happened&#10;• In jellm/web/app.js add a confirmation toast when a kpkg finishes building"></textarea>
+              </div>
+
+              <div class="row-gap mt-8">
+                <button type="button" id="btn-dev-run" class="btn btn-primary btn-sm">Run in Dev Studio</button>
+                <span id="dev-run-status" class="muted-xs"></span>
+              </div>
+
+              <div id="dev-studio-output" class="mt-12" style="max-height:460px;overflow:auto;border:1px solid var(--border);border-radius:10px;padding:12px;background:var(--bg-elevated);font-size:13px;">
+                <div class="empty-state">Run a diagnostic or self-upgrade instruction above to see live step traces, verification gates, and unified diffs.</div>
+              </div>
+            </div>
+
+            <!-- Right: Live Telemetry, Errors & Backups -->
+            <div class="card">
+              <h3 class="card-title">Live System Health &amp; Runtime Errors</h3>
+              <div id="dev-health-summary" class="muted-sm mt-8">Loading live telemetry…</div>
+
+              <div class="divider mt-12"></div>
+              <h4 class="sub-heading mt-10">Recent Backend &amp; Frontend Errors</h4>
+              <div id="dev-errors-list" class="item-list scroll-y-max mt-8" style="max-height:180px;"></div>
+
+              <div class="divider mt-12"></div>
+              <h4 class="sub-heading mt-10">Self-Code Backup Snapshots</h4>
+              <div id="dev-backups-list" class="item-list scroll-y-max mt-8" style="max-height:200px;"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- ==================== MODALS ==================== -->
+
+  <!-- Modal: Create Knowledge Pack -->
+  <div id="modal-create-kpkg" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modal-kpkg-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="modal-kpkg-title">Create a Knowledge Pack</h3>
+        <button type="button" class="icon-btn-sm modal-close" data-close-modal="modal-create-kpkg" aria-label="Close">✕</button>
+      </div>
+      <p class="muted-sm">Bundle notes or your uploaded files into a portable, signed <code>.kpkg</code> pack you can keep private or share with friends. It turns ON and trains automatically.</p>
+      <div class="form-row mt-12">
+        <label>Pack Name</label>
+        <input type="text" id="kpkg-new-name" placeholder="e.g. Biology Study Guide or Company API Docs" />
+      </div>
+      <div class="form-row">
+        <label>Short Description</label>
+        <input type="text" id="kpkg-new-desc" placeholder="What does this pack help jelSI know?" />
+      </div>
+      <div class="form-row">
+        <label>Topic Keywords <span class="muted-xs">(comma-separated — helps jelSI spot relevant questions)</span></label>
+        <input type="text" id="kpkg-new-keywords" placeholder="e.g. cells, mitosis, biology, exam" />
+      </div>
+      <div class="form-row">
+        <label>Paste Notes / Knowledge Content</label>
+        <textarea id="kpkg-new-text" rows="5" placeholder="Paste study notes, specs, checklists, or reference material..."></textarea>
+      </div>
+      <div class="toggle-row">
+        <div>
+          <strong>Also Include My Uploaded Files</strong>
+          <div class="muted-xs">Bundles your active files from "My Files &amp; Notes" into this pack</div>
+        </div>
+        <label class="switch"><input type="checkbox" id="kpkg-new-include-docs" /><span class="slider"></span></label>
+      </div>
+      <div class="form-row mt-8">
+        <label>Sharing Privacy</label>
+        <select id="kpkg-new-privacy">
+          <option value="shareable">Shareable with trusted friends (jelMesh)</option>
+          <option value="private">Private — only on this computer</option>
+        </select>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-ghost" data-close-modal="modal-create-kpkg">Cancel</button>
+        <button type="button" id="btn-kpkg-create-submit" class="btn btn-primary">Create &amp; Activate Pack</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Quick Guide / Help -->
+  <div id="modal-help" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-wide">
+      <div class="modal-head">
+        <h3>Welcome to jelSI — Quick Guide</h3>
+        <button type="button" class="icon-btn-sm modal-close" data-close-modal="modal-help" aria-label="Close">✕</button>
+      </div>
+      <div class="help-grid mt-12">
+        <div class="help-tile">
+          <strong>1. Chat Like ChatGPT — 100% Private</strong>
+          <p>Everything runs locally on your machine. Toggle <strong>Offline / Online</strong> anytime in the bottom-left corner.</p>
+        </div>
+        <div class="help-tile">
+          <strong>2. Knowledge Packs (Superpowers)</strong>
+          <p>Open <strong>Knowledge Packs</strong> (or click <strong>Packs</strong> right in the chat box) to toggle topic packs ON/OFF, drop files, or build your own pack. Turning a pack ON activates and trains it automatically.</p>
+        </div>
+        <div class="help-tile">
+          <strong>3. Share &amp; Ask Other AIs</strong>
+          <p>Connect <strong>Ollama</strong>, <strong>LM Studio</strong>, <strong>ChatGPT</strong>, or a <strong>friend's jelSI</strong> on Wi-Fi in <strong>Share &amp; Other AIs</strong>, then toggle them inside chat for a second opinion.</p>
+        </div>
+        <div class="help-tile">
+          <strong>4. Everyday vs. Pro View</strong>
+          <p>Use <strong>Everyday</strong> for a calm, distraction-free experience, or flip to <strong>Pro</strong> to unlock token meters, <code>jelNet-v2</code> LoRA lab, Eval Bench, Chunk Inspector, and engine dials.</p>
+        </div>
+      </div>
+      <div class="shortcuts-strip mt-16">
+        <span><kbd>Ctrl+K</kbd> Quick Actions</span>
+        <span><kbd>Ctrl+B</kbd> Toggle Sidebar</span>
+        <span><kbd>Enter</kbd> Send Message</span>
+        <span><kbd>Shift+Enter</kbd> New Line</span>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-primary" data-close-modal="modal-help">Got It</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Quick Actions Command Palette (Ctrl+K) -->
+  <div id="modal-cmdk" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-cmdk">
+      <div class="cmdk-input-wrap">
+        <svg class="ic-sm" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+        <input type="text" id="cmdk-input" placeholder="Type a command, Knowledge Pack, or chat..." autocomplete="off" />
+        <kbd>Esc</kbd>
+      </div>
+      <div id="cmdk-list" class="cmdk-list"></div>
+    </div>
+  </div>
+
+  <!-- Modal: Teach / Improve Response -->
+  <div id="modal-improve" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>Teach jelSI a Better Answer</h3>
+        <button type="button" class="icon-btn-sm modal-close" data-close-modal="modal-improve" aria-label="Close">✕</button>
+      </div>
+      <p class="muted-sm">Tell jelSI how it should have answered — it saves this privately and learns from it right away.</p>
+      <div class="form-row mt-12">
+        <label>Preferred Answer</label>
+        <textarea id="improve-correction-text" rows="5" placeholder="Write the better answer or key correction..."></textarea>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-ghost" data-close-modal="modal-improve">Cancel</button>
+        <button type="button" id="btn-improve-submit" class="btn btn-primary">Save &amp; Learn</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Save Conversation Answer to Knowledge Pack -->
+  <div id="modal-save-to-pack" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>Save to Knowledge Pack (.kpkg)</h3>
+        <button type="button" class="icon-btn-sm modal-close" data-close-modal="modal-save-to-pack" aria-label="Close">✕</button>
+      </div>
+      <p class="muted-sm">Add this answer (including any live web facts &amp; sources) permanently into a signed offline Knowledge Pack so jelSI remembers it without needing the web next time.</p>
+      <div class="form-row mt-12">
+        <label>Target Knowledge Pack <span id="save-pack-match-hint" class="muted-xs"></span></label>
+        <select id="save-pack-target"></select>
+      </div>
+      <div id="save-pack-new-wrap" class="form-row hidden">
+        <label>New Knowledge Pack Name</label>
+        <input type="text" id="save-pack-new-name" placeholder="e.g. Surf Forecasting &amp; Marine Weather" />
+      </div>
+      <div class="form-row">
+        <label>Chapter / Entry Title</label>
+        <input type="text" id="save-pack-title" placeholder="Short descriptive title..." />
+      </div>
+      <div class="form-row">
+        <label>Knowledge Content to Save</label>
+        <textarea id="save-pack-content" rows="6"></textarea>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-ghost" data-close-modal="modal-save-to-pack">Cancel</button>
+        <button type="button" id="btn-save-pack-submit" class="btn btn-primary">Save &amp; Train Pack</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Inspect Knowledge Pack Chapters -->
+  <div id="modal-inspect-kpkg" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-collab-xl">
+      <div class="modal-head">
+        <div>
+          <h3 id="inspect-kpkg-title">Knowledge Pack Contents</h3>
+          <div id="inspect-kpkg-meta" class="muted-xs"></div>
+        </div>
+        <div class="row-gap-wrap">
+          <button type="button" id="btn-inspect-kpkg-refine" class="btn btn-primary btn-xs" title="Audit chapters, purge scrape/fluff junk, rewrite via arXiv + 2-pass Q&amp;A, self-exam &amp; patch gaps">🔧 Audit &amp; Refine</button>
+          <button type="button" id="btn-inspect-kpkg-deepen" class="btn btn-secondary btn-xs">✨ Deepen (+2 Modules)</button>
+          <a id="btn-inspect-kpkg-export" class="btn btn-secondary btn-xs" href="#" download>⬇ Export .kpkg</a>
+          <button type="button" class="icon-btn-sm modal-close" data-close-modal="modal-inspect-kpkg" aria-label="Close">✕</button>
+        </div>
+      </div>
+      <div id="inspect-kpkg-progress-wrap" class="setup-progress-wrap hidden mt-10">
+        <div class="meter"><div id="inspect-kpkg-progress-bar" class="meter-fill meter-cyan" style="width:0%"></div></div>
+        <span id="inspect-kpkg-progress-text" class="muted-xs">Auditing Knowledge Pack...</span>
+      </div>
+      <div id="inspect-kpkg-chapters" class="item-list scroll-y-max mt-12" style="max-height:64vh;"></div>
+    </div>
+  </div>
+
+  <!-- Modal: Document, Chart & Diagram Studio -->
+  <div id="modal-doc-studio" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-wide">
+      <div class="modal-head">
+        <div>
+          <h3>Document, Chart &amp; Diagram Studio</h3>
+          <div class="muted-xs">100% local &amp; offline — creates verified slide decks, rich documents, spreadsheets, PDFs, charts &amp; workflow diagrams.</div>
+        </div>
+        <button type="button" class="icon-btn-sm modal-close" data-close-modal="modal-doc-studio" aria-label="Close">✕</button>
+      </div>
+
+      <div class="studio-format-grid mt-12" id="studio-format-grid">
+        <button type="button" class="studio-fmt-btn active" data-studio-fmt="pptx"><strong>📊 Slide Deck</strong><span>.pptx deck + charts</span></button>
+        <button type="button" class="studio-fmt-btn" data-studio-fmt="docx"><strong>📝 Rich Document</strong><span>.docx + tables</span></button>
+        <button type="button" class="studio-fmt-btn" data-studio-fmt="xlsx"><strong>📈 Spreadsheet</strong><span>.xlsx + formulas</span></button>
+        <button type="button" class="studio-fmt-btn" data-studio-fmt="pdf"><strong>📄 PDF Report</strong><span>.pdf print-ready</span></button>
+        <button type="button" class="studio-fmt-btn" data-studio-fmt="chart"><strong>📉 Chart Visual</strong><span>.svg &amp; .png graph</span></button>
+        <button type="button" class="studio-fmt-btn" data-studio-fmt="diagram"><strong>🔀 Diagram / Flow</strong><span>workflow &amp; arch</span></button>
+      </div>
+
+      <div class="form-row mt-12">
+        <label>Title or Topic</label>
+        <input type="text" id="studio-topic" placeholder="e.g. Q4 Product Launch Executive Deck, Sales Forecast, or System Workflow" />
+      </div>
+      <div class="form-row">
+        <label>Details, Data, or Specific Sections <span class="muted-xs">(optional — any attached CSV/files in your active chat are automatically grounded!)</span></label>
+        <textarea id="studio-instructions" rows="3" placeholder="e.g. Include revenue growth chart, 4-step rollout workflow, and key risks table..."></textarea>
+      </div>
+      <div class="row-gap-wrap mt-8">
+        <select id="studio-theme" class="select-sm" style="max-width:170px;">
+          <option value="dark">🌙 Executive Dark</option>
+          <option value="light">☀️ Clean Light</option>
+        </select>
+        <label class="cap-pill" style="cursor:pointer;">
+          <input type="checkbox" id="studio-include-charts" checked />
+          <span>Embed Charts</span>
+        </label>
+        <label class="cap-pill" style="cursor:pointer;">
+          <input type="checkbox" id="studio-include-diagrams" checked />
+          <span>Embed Workflows / Diagrams</span>
+        </label>
+        <div class="row-gap" style="margin-left:auto;">
+          <button type="button" id="btn-studio-cancel" class="btn btn-ghost btn-sm hidden">Cancel</button>
+          <button type="button" id="btn-studio-generate" class="btn btn-primary btn-sm">Generate File</button>
+        </div>
+      </div>
+
+      <div id="studio-progress-box" class="studio-progress-box hidden mt-10">
+        <div class="row-between">
+          <span id="studio-progress-label" class="muted-xs">Preparing generation…</span>
+          <span id="studio-progress-pct" class="muted-xs">0%</span>
+        </div>
+        <div class="studio-progress-track mt-4">
+          <div id="studio-progress-fill" class="studio-progress-fill" style="width:0%;"></div>
+        </div>
+      </div>
+
+      <div id="studio-result-box" class="studio-result-box hidden mt-12"></div>
+
+      <div class="divider mt-16"></div>
+      <div class="card-head">
+        <div>
+          <h4 class="sub-heading">Document History &amp; Generated Files</h4>
+          <div class="muted-xs">Every generated file &amp; prompt is saved here and automatically logged in your Chat history.</div>
+        </div>
+        <button type="button" id="btn-studio-refresh-exports" class="btn btn-ghost btn-xs">Refresh</button>
+      </div>
+      <div id="studio-exports-list" class="item-list scroll-y-max mt-8" style="max-height:240px;"></div>
+    </div>
+  </div>
+
+  <!-- Modal: Native In-App Document Viewer -->
+  <div id="modal-doc-viewer" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-collab-xl" style="max-width:980px;width:92vw;">
+      <div class="modal-head">
+        <div>
+          <h3 id="doc-viewer-title">Document Viewer</h3>
+          <div id="doc-viewer-meta" class="muted-xs"></div>
+        </div>
+        <div class="row-gap">
+          <button type="button" id="btn-doc-viewer-open-native" class="btn btn-secondary btn-xs">Open in System App</button>
+          <a id="btn-doc-viewer-download" class="btn btn-primary btn-xs" href="#" download>Download</a>
+          <button type="button" class="icon-btn-sm modal-close" data-close-modal="modal-doc-viewer" aria-label="Close">✕</button>
+        </div>
+      </div>
+      <div id="doc-viewer-body" class="doc-viewer-body mt-12" style="max-height:62vh;overflow:auto;border:1px solid var(--border);border-radius:10px;padding:16px;background:var(--bg-elevated);"></div>
+      <div id="doc-viewer-revise-bar" class="mt-12" style="border-top:1px solid var(--border);padding-top:10px;">
+        <div class="muted-xs mb-6">Need changes before downloading? Describe your tweak and regenerate the live preview:</div>
+        <div class="row-gap">
+          <input type="text" id="doc-viewer-revise-input" placeholder="e.g. Add wind direction labels, use brighter colors, make title larger…" style="flex:1;" />
+          <button type="button" id="btn-doc-viewer-revise" class="btn btn-primary btn-sm">✏️ Regenerate Preview</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Interactive Collaborative Project Viewer -->
+  <div id="modal-collab-job" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-collab-xl">
+      <div class="modal-head">
+        <div>
+          <h3 id="collab-modal-title">Collaborative Mesh Project</h3>
+          <div id="collab-modal-meta" class="muted-xs"></div>
+        </div>
+        <button type="button" class="icon-btn-sm modal-close" data-close-modal="modal-collab-job" aria-label="Close">✕</button>
+      </div>
+
+      <div class="row-gap-wrap mt-10">
+        <button type="button" id="btn-collab-copy-prompt" class="btn btn-secondary btn-xs">📋 Copy Prompt</button>
+        <button type="button" id="btn-collab-rerun" class="btn btn-primary btn-xs">🔄 Re-run Project</button>
+        <button type="button" id="btn-collab-followup" class="btn btn-secondary btn-xs">💬 Follow-Up in Mesh</button>
+        <button type="button" id="btn-collab-copy-output" class="btn btn-secondary btn-xs">📄 Copy Output</button>
+        <button type="button" id="btn-collab-delete" class="btn btn-ghost btn-xs" style="margin-left:auto; color:#F43F5E;">🗑 Delete</button>
+      </div>
+
+      <div id="collab-modal-prompt-box" class="collab-prompt-box mt-10"></div>
+      <div id="collab-modal-election" class="mt-10"></div>
+      <div id="collab-modal-artifacts" class="hidden mt-10"></div>
+
+      <div class="collab-modal-tabs mt-12">
+        <button type="button" class="collab-tab-btn active" data-ctab="output">✨ Compiled Final Output</button>
+        <button type="button" class="collab-tab-btn" data-ctab="tasks" id="btn-collab-tab-tasks">⚡ Node Tasks &amp; Raw Outputs</button>
+      </div>
+
+      <div id="collab-pane-output" class="scroll-y-max mt-10" style="max-height:46vh;">
+        <div id="collab-modal-output" class="msg-body"></div>
+      </div>
+      <div id="collab-pane-tasks" class="scroll-y-max hidden mt-10" style="max-height:46vh;">
+        <div id="collab-modal-tasks" class="item-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Confirm Cancel Active Mesh Project -->
+  <div id="modal-confirm-cancel-collab" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card" style="max-width:440px;">
+      <div class="modal-head">
+        <h3>Cancel Active Mesh Project?</h3>
+        <button type="button" class="icon-btn-sm modal-close" data-close-modal="modal-confirm-cancel-collab" aria-label="Close">✕</button>
+      </div>
+      <p class="muted-sm mt-10">
+        Are you sure you want to cancel the currently running collaborative jelMesh project?
+        Active tasks across connected nodes will be halted and incomplete outputs will be discarded.
+      </p>
+      <div class="row-gap mt-16" style="justify-content:flex-end;">
+        <button type="button" class="btn btn-secondary btn-sm" data-close-modal="modal-confirm-cancel-collab">Keep Running</button>
+        <button type="button" id="btn-confirm-cancel-collab-yes" class="btn btn-sm" style="background:#E11D48; color:#fff; border-color:#E11D48;">Yes, Cancel Project</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Mid-Project Node Disconnection Recovery -->
+  <div id="modal-node-drop" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card" style="max-width:520px;">
+      <div class="modal-head">
+        <h3>⚠️ Mesh Node Disconnected Mid-Project</h3>
+        <button type="button" class="icon-btn-sm modal-close" data-close-modal="modal-node-drop" aria-label="Close">✕</button>
+      </div>
+      <p id="node-drop-summary" class="muted-sm mt-10">
+        One or more jelMesh nodes went offline while running this project. Choose a safe lower-tier model to continue smoothly on the remaining hardware, or pause until the dropped node(s) reconnect.
+      </p>
+      <div class="form-row mt-12">
+        <label for="node-drop-model-select">Recommended Model for Remaining Hardware</label>
+        <select id="node-drop-model-select"></select>
+      </div>
+      <div class="row-gap mt-16" style="justify-content:flex-end; flex-wrap:wrap;">
+        <button type="button" id="btn-node-drop-pause" class="btn btn-secondary btn-sm">⏸ Pause Until Node(s) Reconnect</button>
+        <button type="button" id="btn-node-drop-continue" class="btn btn-primary btn-sm">⚡ Continue with Selected Model</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Document Chunk Inspector (Pro) -->
+  <div id="modal-chunks" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-wide">
+      <div class="modal-head">
+        <h3 id="modal-chunks-title">Document Chunks</h3>
+        <button type="button" class="icon-btn-sm modal-close" data-close-modal="modal-chunks" aria-label="Close">✕</button>
+      </div>
+      <div id="modal-chunks-list" class="item-list scroll-y-max mt-12"></div>
+    </div>
+  </div>
+
+  <!-- Toast Stack -->
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <script src="/static/vendor/chart.umd.min.js"></script>
+  <script src="/static/app.js?v=20261216b"></script>
+</body>
+</html>
