@@ -44,6 +44,20 @@ def get_jelsi_logger(log_path: Path = APP_LOG_PATH) -> logging.Logger:
         return logger
 
 
+def close_jelsi_loggers() -> None:
+    """Close and flush all active rotating file handlers (clean Windows shutdown & test teardown)."""
+    with _LOG_LOCK:
+        for logger in list(_LOGGERS.values()):
+            for h in list(logger.handlers):
+                try:
+                    h.flush()
+                    h.close()
+                except Exception:
+                    pass
+                logger.removeHandler(h)
+        _LOGGERS.clear()
+
+
 def log_event(
     category: str,
     event: str,

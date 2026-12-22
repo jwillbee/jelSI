@@ -42,27 +42,33 @@ def _require_pqc() -> None:
         raise RuntimeError("NIST PQC libraries (kyber-py, dilithium-py) are not installed.")
 
 
+_PQC_LIB_LOCK = threading.Lock()
+
+
 # --- NIST FIPS 204: ML-DSA-65 Digital Signatures ---
 
 def mldsa65_keygen() -> tuple[bytes, bytes]:
     """Generate a NIST FIPS 204 ML-DSA-65 (public_key, secret_key) pair."""
     _require_pqc()
-    pk, sk = ML_DSA_65.keygen()
+    with _PQC_LIB_LOCK:
+        pk, sk = ML_DSA_65.keygen()
     return bytes(pk), bytes(sk)
 
 
 def mldsa65_sign(secret_key: bytes, payload: bytes) -> bytes:
-    """Sign arbitrary bytes with NIST FIPS 204 ML-DSA-65."""
+    """Sign arbitrary bytes with NIST FIPS 204 ML-DSA-65 (thread-safe)."""
     _require_pqc()
-    return bytes(ML_DSA_65.sign(secret_key, payload))
+    with _PQC_LIB_LOCK:
+        return bytes(ML_DSA_65.sign(secret_key, payload))
 
 
 def mldsa65_verify(public_key: bytes, payload: bytes, signature: bytes) -> bool:
-    """Verify a NIST FIPS 204 ML-DSA-65 signature."""
+    """Verify a NIST FIPS 204 ML-DSA-65 signature (thread-safe)."""
     if not PQC_AVAILABLE or ML_DSA_65 is None:
         return False
     try:
-        return bool(ML_DSA_65.verify(public_key, payload, signature))
+        with _PQC_LIB_LOCK:
+            return bool(ML_DSA_65.verify(public_key, payload, signature))
     except Exception:
         return False
 
@@ -72,14 +78,16 @@ def mldsa65_verify(public_key: bytes, payload: bytes, signature: bytes) -> bool:
 def mlkem768_keygen() -> tuple[bytes, bytes]:
     """Generate a NIST FIPS 203 ML-KEM-768 (encapsulation_key, decapsulation_key) pair."""
     _require_pqc()
-    ek, dk = ML_KEM_768.keygen()
+    with _PQC_LIB_LOCK:
+        ek, dk = ML_KEM_768.keygen()
     return bytes(ek), bytes(dk)
 
 
 def mlkem768_seal(peer_ek: bytes, plaintext: bytes, *, aad: bytes = b"jelsi-pqc-kem-v1") -> dict[str, str]:
     """Encrypt plaintext directly to a peer's ML-KEM-768 public encapsulation key (harvest-now-decrypt-later safe)."""
     _require_pqc()
-    shared_secret, kem_ct = ML_KEM_768.encaps(peer_ek)
+    with _PQC_LIB_LOCK:
+        shared_secret, kem_ct = ML_KEM_768.encaps(peer_ek)
     aes_key = hashlib.sha256(b"jelsi-mlkem768-aes256gcm|" + bytes(shared_secret) + b"|" + aad).digest()
     nonce = secrets.token_bytes(12)
     ct = AESGCM(aes_key).encrypt(nonce, plaintext, aad)
@@ -97,7 +105,8 @@ def mlkem768_open(my_dk: bytes, envelope: dict[str, Any], *, aad: bytes = b"jels
     kem_ct = base64.b64decode(str(envelope["kem_ct_b64"]))
     nonce = base64.b64decode(str(envelope["nonce_b64"]))
     ct = base64.b64decode(str(envelope["ciphertext_b64"]))
-    shared_secret = ML_KEM_768.decaps(my_dk, kem_ct)
+    with _PQC_LIB_LOCK:
+        shared_secret = ML_KEM_768.decaps(my_dk, kem_ct)
     aes_key = hashlib.sha256(b"jelsi-mlkem768-aes256gcm|" + bytes(shared_secret) + b"|" + aad).digest()
     return AESGCM(aes_key).decrypt(nonce, ct, aad)
 
