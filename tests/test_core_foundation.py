@@ -486,5 +486,41 @@ def test_api_scope_mapping_uniformity_and_local_proxy_bypass():
     assert _is_local_url("https://api.example.com") is False
 
 
+def test_kpkg_route_and_retrieve_auto_enriches_v2_ioc_records(tmp_path: Path):
+    from jellm.cluster.identity import NodeIdentity
+    from jellm.kpkg.package import compile_kpkg
+    from jellm.kpkg.router import KpkgManager
+
+    ident = NodeIdentity(tmp_path / "ioc_route_id.json")
+    mgr = KpkgManager(kpkg_dir=tmp_path / "kpkgs")
+    try:
+        p = mgr.kpkg_dir / "soc-auto.kpkg"
+        compile_kpkg(
+            p,
+            "soc-auto",
+            "SOC Auto IOCs",
+            "Records-only IOC pack",
+            ident,
+            records=[{
+                "record_type": "ip",
+                "value": "198.51.100.77",
+                "title": "CobaltStrike C2 Beacon (Campaign: IRON-FOX)",
+                "tlp": "TLP:GREEN",
+                "confidence": 98,
+                "severity": "critical",
+                "tags": ["c2", "iron-fox"],
+            }],
+            version="2026.12.22",
+            tlp="TLP:GREEN",
+        )
+        mgr.mount_file(p)
+        routed = mgr.route_and_retrieve("Alert: host contacted 198.51.100.77 — triage this IP.")
+        assert routed["local_confidence"] >= 0.95
+        assert any("IRON-FOX" in h.get("content", "") for h in routed["hits"])
+        assert "IRON-FOX" in routed["quarantined_context"]
+    finally:
+        mgr.close_all()
+
+
 
 

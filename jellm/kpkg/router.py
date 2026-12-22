@@ -420,6 +420,52 @@ class KpkgManager:
                     except Exception:
                         continue
 
+        # Fast-path O(1) structured kpkg/2.0 indicator/record enrichment (IPs, hashes, CVEs, MITRE TTPs, domains)
+        record_hits: list[dict[str, Any]] = []
+        record_pkg_ids: set[str] = set()
+        if any(m.has_records for m in candidates):
+            try:
+                enr = self.extract_and_lookup_indicators(prompt, allowed_package_ids=allowed_package_ids)
+                for rec in (enr.get("matches") or [])[: max(4, top_k)]:
+                    pid = str(rec.get("package_id") or "")
+                    pname = str(rec.get("package_name") or pid)
+                    rtype = str(rec.get("record_type") or "record").upper()
+                    rval = str(rec.get("value") or "")
+                    rtitle = str(rec.get("title") or "")
+                    rsev = str(rec.get("severity") or "")
+                    rconf = int(rec.get("confidence", 0))
+                    rtlp = str(rec.get("tlp") or "TLP:CLEAR")
+                    rtags = ", ".join(str(t) for t in (rec.get("tags") or []))
+                    lines = [
+                        f"Verified {rtype} Intelligence Record: {rval}",
+                        f"Summary: {rtitle}" if rtitle else "",
+                        f"Severity: {rsev} | Confidence: {rconf}% | Classification: {rtlp}" if rsev else f"Confidence: {rconf}% | Classification: {rtlp}",
+                        f"Tags: {rtags}" if rtags else "",
+                    ]
+                    content_str = "\n".join(ln for ln in lines if ln)
+                    rec_title = f"[{rtype}] {rval}" + (f" — {rtitle}" if rtitle else "")
+                    record_hits.append(
+                        {
+                            "package_id": pid,
+                            "package_name": pname,
+                            "doc_title": rec_title,
+                            "title": rec_title,
+                            "source": f"kpkg-v2-record/{rtype.lower()}",
+                            "content": content_str,
+                            "rrf_score": 1.0,
+                            "route_score": 1.0,
+                            "combined_score": 1.5,
+                            "tlp": rtlp,
+                            "record_type": rtype.lower(),
+                            "record_value": rval,
+                        }
+                    )
+                    if pid:
+                        record_pkg_ids.add(pid)
+            except Exception:
+                pass
+
+        all_hits.extend(record_hits)
         all_hits.sort(key=lambda x: x.get("combined_score", 0.0), reverse=True)
         top_hits = all_hits[:top_k]
 
@@ -440,22 +486,37 @@ class KpkgManager:
                     }
                 )
 
-        best_score = active[0][0] if active else 0.0
-        # High local confidence if either strong package match or retrieved chunks exist
+        best_score = max((active[0][0] if active else 0.0), (0.95 if record_hits else 0.0))
+        # High local confidence if either strong package match or retrieved chunks/records exist
         local_conf = round(min(1.0, best_score + (0.15 if top_hits else 0.0)), 3)
+
+        matched_pkgs = [
+            {
+                "package_id": m.package_id,
+                "name": m.name,
+                "score": s,
+                "matched_keywords": kws,
+                "adapter_compatible": m.adapter_compatible,
+            }
+            for s, m, kws in active
+        ]
+        seen_pids = {mp["package_id"] for mp in matched_pkgs}
+        for m in candidates:
+            if m.package_id in record_pkg_ids and m.package_id not in seen_pids:
+                matched_pkgs.insert(
+                    0,
+                    {
+                        "package_id": m.package_id,
+                        "name": m.name,
+                        "score": 1.0,
+                        "matched_keywords": ["exact_ioc_record"],
+                        "adapter_compatible": m.adapter_compatible,
+                    },
+                )
 
         return {
             "local_confidence": local_conf,
-            "matched_packages": [
-                {
-                    "package_id": m.package_id,
-                    "name": m.name,
-                    "score": s,
-                    "matched_keywords": kws,
-                    "adapter_compatible": m.adapter_compatible,
-                }
-                for s, m, kws in active
-            ],
+            "matched_packages": matched_pkgs,
             "hits": top_hits,
             "quarantined_context": format_quarantined_kpkg_context(top_hits),
             "selected_loras": selected_loras,
