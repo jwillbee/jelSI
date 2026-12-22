@@ -39,6 +39,7 @@ from starlette.staticfiles import StaticFiles
 from . import __app_name__, __version__
 from .cluster.collab import MeshCancelledError, MeshCollabCoordinator, compute_node_power_profile
 from .cluster.mesh_chat import MeshChatManager
+from .cluster.groups import MeshGroupManager
 from .cluster.identity import NodeIdentity
 from .cluster.llm_bridge import MultiLLMBridge
 from .cluster.mesh import MeshCluster, RateLimitExceededError, detect_lan_ipv4, detect_wan_endpoint
@@ -128,6 +129,7 @@ from .core.storage import (
     ExternalStorageManager,
     discover_external_drives,
 )
+from .core.vibe_workspace import VibeProjectManager
 from .core.web_gateway import DomainBlockedError, InternetDisabledError, WebGateway, rank_page_passages
 from .kpkg.auto_builder import (
     append_to_kpkg,
@@ -153,7 +155,7 @@ from .ml.reasoning_kit import (
     rebuild_reasoning_dataset,
 )
 from .ml.micro_llm import MicroTransformerLM
-from .routes import build_kpkg_routes, build_system_routes
+from .routes import build_group_routes, build_kpkg_routes, build_system_routes, build_vibe_routes
 from .paths import ADAPTERS_DIR, CONVERSATIONS_DB, DATA_DIR, EXPORTS_DIR, KPKG_DIR, MODELS_DIR, WEB_DIR, ensure_directories
 
 URL_RE = re.compile(r"https?://[^\s<>\"']+")
@@ -555,6 +557,8 @@ class JeLLMApp:
         self.identity = NodeIdentity()
         self.llm_bridge = MultiLLMBridge(self.guardrails)
         self.mesh = MeshCluster(self.identity, self.grounding, self.guardrails, kpkg_manager=self.kpkg)
+        self.mesh_groups = MeshGroupManager()
+        self.vibe = VibeProjectManager()
         self.collab = MeshCollabCoordinator(self)
         self.mesh_chat = MeshChatManager(self)
         self.self_coder = SelfCodeManager(self)
@@ -5390,6 +5394,8 @@ def create_starlette_app(jellm: JeLLMApp | None = None) -> Starlette:
         Route("/api/ml/export-pack", ml_export_pack, methods=["POST"]),
         *build_kpkg_routes(core),
         *build_system_routes(core),
+        *build_vibe_routes(core),
+        *build_group_routes(core),
         Route("/api/guardrails/audit", guardrails_audit, methods=["GET"]),
         Route("/api/guardrails/audit", guardrails_clear_audit, methods=["DELETE"]),
         Route("/api/guardrails/test", guardrails_test, methods=["POST"]),

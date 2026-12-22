@@ -323,3 +323,124 @@ def test_kpkg_v2_typed_records_tlp_enforcement_and_signed_feed_sync(tmp_path: Pa
         mgr.close_all()
 
 
+def test_vibe_project_workspace_checkpoints_live_preview_and_docker_export(tmp_path: Path):
+    import urllib.request
+    import zipfile
+    import pytest
+    from jellm.core.vibe_workspace import VibeProjectManager
+
+    vm = VibeProjectManager(projects_dir=tmp_path / "projects", exports_dir=tmp_path / "exports")
+    try:
+        proj = vm.create_project("Weather Dashboard", template="web_static")
+        pid = proj["project_id"]
+        orig_html = vm.read_file(pid, "index.html")
+        assert "Hello from jelSI Vibe" in orig_html
+
+        # 1. Path traversal MUST be blocked
+        with pytest.raises(ValueError, match="Unsafe"):
+            vm.apply_files(pid, {"../escape.txt": "pwn"})
+
+        # 2. Broken syntax in ANY file aborts entire multi-file transaction (zero partial writes!)
+        with pytest.raises(ValueError, match="syntax error"):
+            vm.apply_files(pid, {"index.html": "<h1>Should Not Write</h1>", "helper.py": "def broken(:\n pass"})
+        assert vm.read_file(pid, "index.html") == orig_html
+
+        # 3. Valid multi-file transactional apply + live loopback preview server
+        res = vm.apply_files(
+            pid,
+            {
+                "index.html": "<!DOCTYPE html><html><body><h1>Live Vibe Weather</h1></body></html>",
+                "config.json": '{"unit": "F"}',
+            },
+            message="Update heading & config",
+        )
+        assert res["ok"] is True and len(res["written"]) == 2
+
+        prev = vm.start_preview(pid)
+        assert prev["running"] is True and prev["url"].startswith("http://127.0.0.1:")
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        with opener.open(prev["url"], timeout=3.0) as resp:
+            body = resp.read().decode("utf-8")
+        assert resp.status == 200 and "Live Vibe Weather" in body
+        vm.stop_preview(pid)
+
+        # 4. 1-click checkpoint rollback restores original index.html
+        rb = vm.rollback_last_checkpoint(pid)
+        assert rb["ok"] is True
+        assert vm.read_file(pid, "index.html") == orig_html
+
+        # 5. Export deployable Docker bundle
+        exp = vm.export_project(pid, target="docker_bundle")
+        exp_path = Path(exp["path"])
+        assert exp_path.exists()
+        with zipfile.ZipFile(exp_path, "r") as zf:
+            names = set(zf.namelist())
+        assert "index.html" in names and "Dockerfile" in names and "README_DEPLOY.md" in names
+    finally:
+        vm.stop_all_previews()
+
+
+def test_mesh_groups_tlp_ceiling_and_auto_sync(tmp_path: Path):
+    import pytest
+    from jellm.cluster.groups import MeshGroupManager
+    from jellm.cluster.identity import NodeIdentity
+    from jellm.kpkg.package import compile_kpkg
+    from jellm.kpkg.router import KpkgManager
+
+    gm = MeshGroupManager(path=tmp_path / "groups.json")
+    nid = NodeIdentity(tmp_path / "gid.json")
+    kdir = tmp_path / "gkpkgs"
+    kpkg = KpkgManager(kpkg_dir=kdir)
+
+    try:
+        compile_kpkg(kdir / "green-pack.kpkg", "green-pack", "Green Intel", "Shareable", nid, records=[{"record_type": "ip", "value": "1.1.1.1"}], tlp="TLP:GREEN")
+        compile_kpkg(kdir / "amber-pack.kpkg", "amber-pack", "Amber Intel", "Restricted", nid, records=[{"record_type": "ip", "value": "2.2.2.2"}], tlp="TLP:AMBER")
+        kpkg.mount_file(kdir / "green-pack.kpkg")
+        kpkg.mount_file(kdir / "amber-pack.kpkg")
+
+        grp = gm.create_group("Malware Research", max_tlp="TLP:GREEN", member_node_ids=["peer-alpha"])
+        gid = grp["group_id"]
+
+        class _FakeMesh:
+            def __init__(self):
+                self.downloaded: list[str] = []
+
+            def fetch_peer_kpkg_catalog(self, node_id, cfg):
+                return {
+                    "visible": True,
+                    "packages": [
+                        {"package_id": "peer-green", "tlp": "TLP:GREEN", "already_installed": False},
+                        {"package_id": "peer-amber", "tlp": "TLP:AMBER", "already_installed": False},
+                    ],
+                }
+
+            def download_peer_kpkg(self, node_id, pkg_id, cfg):
+                self.downloaded.append(pkg_id)
+                return {"installed": {"name": pkg_id}}
+
+        class _FakeCfg:
+            def get(self): return {}
+
+        class _FakeCore:
+            def __init__(self):
+                self.kpkg = kpkg
+                self.mesh = _FakeMesh()
+                self.config = _FakeCfg()
+
+        fc = _FakeCore()
+        # Sharing TLP:GREEN succeeds; sharing TLP:AMBER into TLP:GREEN group MUST fail!
+        updated_g = gm.share_kpkg_with_group(fc, gid, "green-pack")
+        assert "green-pack" in updated_g["shared_kpkg_ids"]
+        with pytest.raises(PermissionError, match="TLP violation"):
+            gm.share_kpkg_with_group(fc, gid, "amber-pack")
+
+        # Auto-sync pulls ONLY TLP-permitted packs (clears allowlist to test open group sync)
+        gm.update_group(gid, shared_kpkg_ids=[])
+        sync_res = gm.sync_group_kpkgs(fc, gid)
+        assert fc.mesh.downloaded == ["peer-green"]
+        assert any("peer-amber" in s for s in sync_res["skipped"])
+    finally:
+        kpkg.close_all()
+
+
+

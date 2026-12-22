@@ -41,7 +41,7 @@ def required_scope_for_request(method: str, path: str) -> str | None:
         if m == "GET" or p.endswith("/route-test") or p.endswith("/suggest-target") or p.startswith("/api/kpkg/records/"):
             return "kpkg:read"
         return "kpkg:write"
-    if p.startswith("/api/studio/") or p.startswith("/api/exports/"):
+    if p.startswith("/api/studio/") or p.startswith("/api/exports/") or p.startswith("/api/projects"):
         return "studio"
     if p.startswith("/api/cluster/"):
         return "mesh"
