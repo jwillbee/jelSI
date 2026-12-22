@@ -20,9 +20,13 @@ def _default_node_name() -> str:
     return "jelSI-Local-Node"
 
 
+CONFIG_SCHEMA_VERSION = 2
+
 DEFAULT_CONFIG: dict[str, Any] = {
+    "schema_version": CONFIG_SCHEMA_VERSION,
     "app": {
         "name": "jelSI",
+        "edition": "core",  # core | soar | vibe | research (extensible via Edition manifests)
         "host": "127.0.0.1",
         "port": 8420,
         "llama_port": 8421,
@@ -198,6 +202,22 @@ def _deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any
     return out
 
 
+def migrate_config(data: dict[str, Any]) -> bool:
+    """Idempotent versioned config migration pipeline (v0/v1 -> CONFIG_SCHEMA_VERSION)."""
+    changed = _migrate_legacy_branding(data)
+    cur_ver = int(data.get("schema_version") or 0)
+
+    if cur_ver < 2:
+        # v2: ensure edition selector & structured defaults exist cleanly
+        app_sec = data.setdefault("app", {})
+        if not str(app_sec.get("edition") or "").strip():
+            app_sec["edition"] = "core"
+            changed = True
+        data["schema_version"] = CONFIG_SCHEMA_VERSION
+        changed = True
+    return changed
+
+
 class ConfigStore:
     def __init__(self, path: Path = CONFIG_PATH) -> None:
         ensure_directories()
@@ -210,7 +230,7 @@ class ConfigStore:
             try:
                 raw = json.loads(self.path.read_text(encoding="utf-8"))
                 merged = _deep_merge(DEFAULT_CONFIG, raw)
-                if _migrate_legacy_branding(merged):
+                if migrate_config(merged):
                     self._save_unlocked(merged)
                 return merged
             except Exception:

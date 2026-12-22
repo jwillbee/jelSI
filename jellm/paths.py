@@ -70,6 +70,8 @@ KPKG_CACHE_DIR = DATA_DIR / "kpkg" / ".sqlite_mount_cache"
 MICRO_LLM_DIR = DATA_DIR / "micro_llm"
 CLUSTER_DIR = DATA_DIR / "cluster"
 EXPORTS_DIR = DATA_DIR / "exports"
+LOGS_DIR = DATA_DIR / "logs"
+APP_LOG_PATH = LOGS_DIR / "jelsi.log"
 AUDIT_LOG_PATH = DATA_DIR / "guardrail_audit.jsonl"
 
 
@@ -124,6 +126,7 @@ def ensure_directories() -> None:
         MICRO_LLM_DIR,
         CLUSTER_DIR,
         EXPORTS_DIR,
+        LOGS_DIR,
     ]
     if not IS_FROZEN:
         dirs.append(ASSETS_DIR)
