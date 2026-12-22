@@ -20,7 +20,15 @@ import numpy as np
 
 from ..ml.grounding import EMBED_DIM, local_embed
 from ..paths import KPKG_DIR, ensure_directories
-from .package import MountedKpkg, verify_kpkg
+from .package import MountedKpkg, normalize_tlp, tlp_allowed, verify_kpkg
+
+_NON_SHAREABLE_TLP = {"TLP:RED", "TLP:AMBER+STRICT"}
+_IPV4_RE = re.compile(r"\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\b")
+_SHA256_RE = re.compile(r"\b[a-fA-F0-9]{64}\b")
+_MD5_RE = re.compile(r"\b[a-fA-F0-9]{32}\b")
+_CVE_RE = re.compile(r"\bCVE-\d{4}-\d{4,7}\b", re.IGNORECASE)
+_TTP_RE = re.compile(r"\bT\d{4}(?:\.\d{3})?\b")
+_DOMAIN_RE = re.compile(r"\b(?:[a-zA-Z0-9-]+\.)+(?:com|net|org|io|ru|cn|xyz|top|info|gov|edu|mil|co|uk|de|fr|onion|ai|dev|app)\b", re.IGNORECASE)
 
 
 def format_quarantined_kpkg_context(hits: list[dict[str, Any]]) -> str:
@@ -183,42 +191,54 @@ class KpkgManager:
             return out
 
     def advertise_shareable_packages(self) -> list[dict[str, Any]]:
-        """Return compact Node Card metadata for mounted non-private packages."""
+        """Return compact Node Card metadata for mounted non-private, TLP-shareable packages."""
         with self._lock:
             out = []
             for m in self._mounted.values():
                 if m.manifest.get("privacy", "shareable") == "private":
                     continue
+                if normalize_tlp(m.manifest.get("tlp")) in _NON_SHAREABLE_TLP:
+                    continue
                 out.append(
                     {
                         "package_id": m.package_id,
+                        "version": m.version,
                         "name": m.name,
                         "domain": m.manifest.get("domain", "general"),
+                        "tlp": m.tlp,
                         "content_uri": m.content_uri,
                         "trigger_keywords": m.trigger_keywords,
                         "has_rag": m.has_rag,
+                        "has_records": m.has_records,
+                        "record_count": m.record_count,
                         "has_adapter": m.adapter_compatible,
                     }
                 )
             return out
 
     def get_shareable_catalog(self) -> list[dict[str, Any]]:
-        """Return rich downloadable catalog metadata for all non-private installed .kpkg packs."""
+        """Return rich downloadable catalog metadata for all non-private, TLP-shareable installed .kpkg packs."""
         packs = self.list_packages()
         out: list[dict[str, Any]] = []
         for p in packs:
             if p.get("error") or p.get("privacy", "shareable") == "private":
                 continue
+            if normalize_tlp(p.get("tlp")) in _NON_SHAREABLE_TLP:
+                continue
             out.append(
                 {
                     "package_id": p.get("package_id", ""),
+                    "version": p.get("version", "1.0.0"),
                     "filename": p.get("filename", ""),
                     "name": p.get("name", p.get("package_id", "")),
                     "description": p.get("description", ""),
                     "domain": p.get("domain", "general"),
+                    "tlp": normalize_tlp(p.get("tlp")),
                     "size_kb": float(p.get("size_kb", 0.0)),
                     "chunk_count": int(p.get("chunk_count", 0)),
+                    "record_count": int(p.get("record_count", 0)),
                     "has_rag": bool(p.get("has_rag", False)),
+                    "has_records": bool(p.get("has_records", False)),
                     "has_adapter": bool(p.get("has_adapter", False)),
                     "content_uri": p.get("content_uri", ""),
                     "sha256": p.get("sha256", ""),
@@ -228,7 +248,7 @@ class KpkgManager:
         return out
 
     def get_shareable_package_bytes(self, package_id: str) -> tuple[str, bytes, str]:
-        """Return (filename, raw_bytes, sha256) for a non-private .kpkg by package_id or filename."""
+        """Return (filename, raw_bytes, sha256) for a non-private, TLP-shareable .kpkg by package_id or filename."""
         target_id = (package_id or "").strip()
         if not target_id:
             raise ValueError("package_id is required.")
@@ -239,11 +259,88 @@ class KpkgManager:
                 if p.get("package_id") == target_id or p.get("filename") == target_id:
                     if p.get("privacy", "shareable") == "private":
                         raise PermissionError(f"Knowledge Pack '{target_id}' is marked private and cannot be shared.")
+                    if normalize_tlp(p.get("tlp")) in _NON_SHAREABLE_TLP:
+                        raise PermissionError(f"Knowledge Pack '{target_id}' is marked {normalize_tlp(p.get('tlp'))} and cannot be shared over jelMesh.")
                     path = self.kpkg_dir / Path(str(p["filename"])).name
                     if not path.exists():
                         raise FileNotFoundError(f"Knowledge Pack file not found: {path.name}")
                     return path.name, path.read_bytes(), str(p.get("sha256") or "")
         raise FileNotFoundError(f"Shareable Knowledge Pack '{target_id}' not found.")
+
+    def lookup_records(
+        self,
+        *,
+        value: str = "",
+        record_type: str = "",
+        tag: str = "",
+        min_confidence: int = 0,
+        max_tlp: str = "TLP:RED",
+        allowed_package_ids: list[str] | None = None,
+        limit: int = 50,
+    ) -> list[dict[str, Any]]:
+        """Deterministic O(1) exact lookup across all mounted .kpkg structured record stores with TLP ceiling."""
+        with self._lock:
+            candidates = [m for m in self._mounted.values() if m.has_records]
+            if allowed_package_ids is not None:
+                allow = set(allowed_package_ids)
+                candidates = [m for m in candidates if m.package_id in allow]
+        hits: list[dict[str, Any]] = []
+        for m in candidates:
+            if not tlp_allowed(m.tlp, max_tlp):
+                continue
+            hits.extend(
+                m.lookup_records(
+                    value=value,
+                    record_type=record_type,
+                    tag=tag,
+                    min_confidence=min_confidence,
+                    max_tlp=max_tlp,
+                    limit=limit,
+                )
+            )
+        hits.sort(key=lambda r: (int(r.get("confidence", 0)), str(r.get("last_seen", ""))), reverse=True)
+        return hits[:limit]
+
+    def extract_and_lookup_indicators(
+        self,
+        text: str,
+        *,
+        max_tlp: str = "TLP:RED",
+        allowed_package_ids: list[str] | None = None,
+    ) -> dict[str, Any]:
+        """Auto-extract IPv4s, SHA-256/MD5 hashes, CVEs, MITRE TTPs, and domains from text & enrich against mounted .kpkg packs."""
+        raw = text or ""
+        extracted: list[tuple[str, str]] = []
+        seen: set[tuple[str, str]] = set()
+        for rtype, rx in (
+            ("ip", _IPV4_RE),
+            ("sha256", _SHA256_RE),
+            ("md5", _MD5_RE),
+            ("cve", _CVE_RE),
+            ("ttp", _TTP_RE),
+            ("domain", _DOMAIN_RE),
+        ):
+            for m in rx.findall(raw):
+                val = str(m).strip()
+                key = (rtype, val.lower())
+                if key not in seen:
+                    seen.add(key)
+                    extracted.append((rtype, val))
+
+        matches: list[dict[str, Any]] = []
+        for rtype, val in extracted[:60]:
+            # Match by exact value regardless of minor type label differences (e.g. 'ip' vs 'ipv4')
+            recs = self.lookup_records(value=val, max_tlp=max_tlp, allowed_package_ids=allowed_package_ids, limit=10)
+            for r in recs:
+                r["extracted_type"] = rtype
+                matches.append(r)
+
+        return {
+            "extracted_count": len(extracted),
+            "extracted": [{"type": t, "value": v} for t, v in extracted[:60]],
+            "match_count": len(matches),
+            "matches": matches,
+        }
 
     def route_and_retrieve(
         self,

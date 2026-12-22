@@ -142,6 +142,7 @@ from .kpkg.auto_builder import (
     suggest_target_kpkgs,
 )
 from .kpkg.package import KpkgSecurityError, compile_kpkg, sha256_file
+from .kpkg.feeds import KpkgFeedManager
 from .kpkg.router import KpkgManager
 from .ml.continual import ContinualLearner
 from .ml.eval_bench import EvalBenchStore
@@ -550,6 +551,7 @@ class JeLLMApp:
         self.eval_bench = EvalBenchStore()
         self.micro_llm = MicroTransformerLM()
         self.kpkg = KpkgManager()
+        self.kpkg_feeds = KpkgFeedManager()
         self.identity = NodeIdentity()
         self.llm_bridge = MultiLLMBridge(self.guardrails)
         self.mesh = MeshCluster(self.identity, self.grounding, self.guardrails, kpkg_manager=self.kpkg)

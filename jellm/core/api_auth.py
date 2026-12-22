@@ -38,7 +38,7 @@ def required_scope_for_request(method: str, path: str) -> str | None:
     if p.startswith("/api/chat") or p.startswith("/v1/chat") or p.startswith("/api/conversations") or p == "/api/spellcheck":
         return "chat"
     if p.startswith("/api/kpkg/"):
-        if m == "GET" or p.endswith("/route-test") or p.endswith("/suggest-target"):
+        if m == "GET" or p.endswith("/route-test") or p.endswith("/suggest-target") or p.startswith("/api/kpkg/records/"):
             return "kpkg:read"
         return "kpkg:write"
     if p.startswith("/api/studio/") or p.startswith("/api/exports/"):

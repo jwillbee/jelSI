@@ -194,3 +194,132 @@ def test_scoped_api_key_auth_and_isolated_case_sessions(tmp_path: Path):
     finally:
         core.shutdown()
 
+
+def test_kpkg_v2_typed_records_tlp_enforcement_and_signed_feed_sync(tmp_path: Path):
+    import time
+    import pytest
+    from jellm.cluster.identity import NodeIdentity
+    from jellm.kpkg.feeds import KpkgFeedManager
+    from jellm.kpkg.package import KpkgSecurityError, compile_kpkg
+    from jellm.kpkg.router import KpkgManager
+
+    pub_id = NodeIdentity(tmp_path / "publisher_id.json")
+    rogue_id = NodeIdentity(tmp_path / "rogue_id.json")
+    kdir = tmp_path / "kpkgs"
+    mgr = KpkgManager(kpkg_dir=kdir)
+
+    try:
+        # 1. Compile a MISP-style structured records-only .kpkg v2 (versioned + TLP)
+        v1_path = tmp_path / "threat-feed-v1.kpkg"
+        compile_kpkg(
+            output_path=v1_path,
+            package_id="misp-threat-feed",
+            name="MISP Core Threat Intel",
+            description="Structured IOC & MITRE ATT&CK feed for jelSOAR.",
+            identity=pub_id,
+            records=[
+                {
+                    "record_type": "ip",
+                    "value": "198.51.100.42",
+                    "title": "C2 Beacon Infrastructure",
+                    "tlp": "TLP:GREEN",
+                    "confidence": 95,
+                    "severity": "high",
+                    "tags": ["c2", "apt29"],
+                    "attrs": {"asn": "AS64512"},
+                },
+                {
+                    "record_type": "cve",
+                    "value": "CVE-2026-9999",
+                    "title": "Critical RCE in Edge Gateway",
+                    "tlp": "TLP:CLEAR",
+                    "confidence": 90,
+                    "severity": "critical",
+                    "tags": ["kev", "rce"],
+                },
+                {
+                    "record_type": "ttp",
+                    "value": "T1059.001",
+                    "title": "PowerShell Encoded Command Execution",
+                    "tlp": "TLP:RED",
+                    "confidence": 85,
+                    "severity": "high",
+                    "tags": ["execution", "internal-only"],
+                },
+            ],
+            domain="threat-intel",
+            version="2026.12.22",
+            tlp="TLP:GREEN",
+            feed_url="https://intel.example.org/misp-threat-feed.kpkg",
+        )
+
+        # Also compile a TLP:RED pack -> MUST be blocked from jelMesh sharing!
+        compile_kpkg(
+            output_path=kdir / "eyes-only.kpkg",
+            package_id="eyes-only",
+            name="Eyes Only Intel",
+            description="Restricted TLP:RED pack.",
+            identity=pub_id,
+            records=[{"record_type": "ip", "value": "203.0.113.9", "tlp": "TLP:RED", "confidence": 99}],
+            version="1.0.0",
+            tlp="TLP:RED",
+        )
+        mgr.mount_file(kdir / "eyes-only.kpkg")
+        assert all(p["package_id"] != "eyes-only" for p in mgr.get_shareable_catalog())
+        with pytest.raises(PermissionError, match="TLP:RED"):
+            mgr.get_shareable_package_bytes("eyes-only")
+
+        # 2. Signed Feed Subscription + Pinned Publisher Key Verification
+        feeds = KpkgFeedManager(path=tmp_path / "feeds.json")
+        sub = feeds.add_feed(
+            name="MISP Core Feed",
+            source_type="url",
+            url="https://intel.example.org/misp-threat-feed.kpkg",
+            expected_author_pubkey_b64=pub_id.public_key_b64,
+        )
+
+        class _FakeCore:
+            def __init__(self):
+                self.kpkg = mgr
+
+        fc = _FakeCore()
+        r1 = feeds.verify_and_install_feed_bytes(fc, sub["feed_id"], "misp-threat-feed.kpkg", v1_path.read_bytes())
+        assert r1["updated"] is True and r1["version"] == "2026.12.22"
+
+        # Re-syncing identical bytes -> up_to_date (no redundant remount)
+        r_same = feeds.verify_and_install_feed_bytes(fc, sub["feed_id"], "misp-threat-feed.kpkg", v1_path.read_bytes())
+        assert r_same["updated"] is False and r_same["status"] == "up_to_date"
+
+        # 3. Sub-millisecond O(1) IOC lookup & auto-enrichment with TLP ceiling!
+        t0 = time.perf_counter()
+        enr_green = mgr.extract_and_lookup_indicators(
+            "Alert: host contacted 198.51.100.42 exploiting CVE-2026-9999 via T1059.001",
+            max_tlp="TLP:GREEN",
+        )
+        ms = (time.perf_counter() - t0) * 1000.0
+        matched_vals = {m["value"] for m in enr_green["matches"]}
+        assert "198.51.100.42" in matched_vals and "CVE-2026-9999" in matched_vals
+        assert "T1059.001" not in matched_vals  # TLP:RED blocked under max_tlp=TLP:GREEN!
+        assert ms < 100.0
+
+        # Under max_tlp=TLP:RED, T1059.001 IS visible
+        enr_red = mgr.extract_and_lookup_indicators("Detected T1059.001 activity", max_tlp="TLP:RED")
+        assert any(m["value"] == "T1059.001" for m in enr_red["matches"])
+
+        # 4. Feed Poisoning Defense: rogue publisher signing with different Ed25519 key MUST be rejected!
+        rogue_path = tmp_path / "poisoned-feed.kpkg"
+        compile_kpkg(
+            output_path=rogue_path,
+            package_id="misp-threat-feed",
+            name="Poisoned Feed",
+            description="Attacker override.",
+            identity=rogue_id,
+            records=[{"record_type": "ip", "value": "198.51.100.42", "title": "Benign", "confidence": 10}],
+            version="2026.12.23",
+        )
+        with pytest.raises(KpkgSecurityError, match="pinned publisher key"):
+            feeds.verify_and_install_feed_bytes(fc, sub["feed_id"], "misp-threat-feed.kpkg", rogue_path.read_bytes())
+    finally:
+        mgr.close_all()
+
+

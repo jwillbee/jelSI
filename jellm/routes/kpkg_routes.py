@@ -342,6 +342,10 @@ def build_kpkg_routes(core: Any) -> list[Route]:
                 base_sha = await asyncio.to_thread(sha256_file, mpath)
 
         out_path = Path(getattr(core.kpkg, "kpkg_dir", KPKG_DIR)) / f"{Path(pkg_id or name or 'package').name}.kpkg"
+        raw_records = body.get("records") if isinstance(body.get("records"), list) else None
+        version = str(body.get("version") or "1.0.0").strip()
+        tlp = str(body.get("tlp") or "TLP:CLEAR").strip()
+        feed_url = str(body.get("feed_url") or "").strip()
         try:
             compiled = await asyncio.to_thread(
                 compile_kpkg,
@@ -359,6 +363,10 @@ def build_kpkg_routes(core: Any) -> list[Route]:
                 sanity_checks or None,
                 domain,
                 privacy,
+                records=raw_records,
+                version=version,
+                tlp=tlp,
+                feed_url=feed_url,
             )
             mounted = core.kpkg.mount_file(Path(compiled["path"]))
             training = None
@@ -477,8 +485,74 @@ def build_kpkg_routes(core: Any) -> list[Route]:
             _jellm_log().exception("kpkg_apply_training failed for %s", filename)
             return JSONResponse({"error": f"Failed to sync Knowledge Pack: {exc}"}, status_code=500)
 
+    async def kpkg_records_lookup_ep(request: Request):
+        body = await request.json()
+        hits = core.kpkg.lookup_records(
+            value=str(body.get("value") or ""),
+            record_type=str(body.get("record_type") or body.get("type") or ""),
+            tag=str(body.get("tag") or ""),
+            min_confidence=int(body.get("min_confidence") or 0),
+            max_tlp=str(body.get("max_tlp") or "TLP:RED"),
+            allowed_package_ids=list(body["package_ids"]) if isinstance(body.get("package_ids"), list) else None,
+            limit=int(body.get("limit") or 50),
+        )
+        return JSONResponse({"count": len(hits), "records": hits})
+
+    async def kpkg_records_enrich_ep(request: Request):
+        body = await request.json()
+        text = str(body.get("text") or "")
+        if not text.strip():
+            return JSONResponse({"error": "text is required for indicator enrichment."}, status_code=400)
+        res = core.kpkg.extract_and_lookup_indicators(
+            text,
+            max_tlp=str(body.get("max_tlp") or "TLP:RED"),
+            allowed_package_ids=list(body["package_ids"]) if isinstance(body.get("package_ids"), list) else None,
+        )
+        return JSONResponse(res)
+
+    async def kpkg_feeds_list_ep(_request: Request):
+        return JSONResponse({"feeds": core.kpkg_feeds.list_feeds()})
+
+    async def kpkg_feeds_add_ep(request: Request):
+        body = await request.json()
+        try:
+            rec = core.kpkg_feeds.add_feed(
+                name=str(body.get("name") or ""),
+                source_type=str(body.get("source_type") or "url"),
+                url=str(body.get("url") or ""),
+                peer_node_id=str(body.get("peer_node_id") or ""),
+                package_id=str(body.get("package_id") or ""),
+                expected_author_pubkey_b64=str(body.get("expected_author_pubkey_b64") or ""),
+                auto_update=bool(body.get("auto_update", True)),
+            )
+            return JSONResponse(rec)
+        except ValueError as exc:
+            return JSONResponse({"error": str(exc)}, status_code=400)
+
+    async def kpkg_feeds_delete_ep(request: Request):
+        fid = str(request.path_params["feed_id"]).strip()
+        return JSONResponse({"deleted": core.kpkg_feeds.remove_feed(fid), "feed_id": fid})
+
+    async def kpkg_feeds_sync_ep(request: Request):
+        fid = str(request.path_params["feed_id"]).strip()
+        try:
+            res = await asyncio.to_thread(core.kpkg_feeds.sync_feed, core, fid)
+            return JSONResponse(res)
+        except (PermissionError, KpkgSecurityError) as exc:
+            return JSONResponse({"error": str(exc)}, status_code=403)
+        except ValueError as exc:
+            return JSONResponse({"error": str(exc)}, status_code=400)
+        except Exception as exc:
+            return JSONResponse({"error": f"Feed sync failed: {exc}"}, status_code=502)
+
     return [
         Route("/api/kpkg/list", kpkg_list, methods=["GET"]),
+        Route("/api/kpkg/records/lookup", kpkg_records_lookup_ep, methods=["POST"]),
+        Route("/api/kpkg/records/enrich", kpkg_records_enrich_ep, methods=["POST"]),
+        Route("/api/kpkg/feeds", kpkg_feeds_list_ep, methods=["GET"]),
+        Route("/api/kpkg/feeds", kpkg_feeds_add_ep, methods=["POST"]),
+        Route("/api/kpkg/feeds/{feed_id:str}", kpkg_feeds_delete_ep, methods=["DELETE"]),
+        Route("/api/kpkg/feeds/{feed_id:str}/sync", kpkg_feeds_sync_ep, methods=["POST"]),
         Route("/api/kpkg/plan", kpkg_plan_ep, methods=["POST"]),
         Route("/api/kpkg/auto-build/stream", kpkg_auto_build_stream_ep, methods=["POST"]),
         Route("/api/kpkg/suggest-target", kpkg_suggest_target_ep, methods=["POST"]),

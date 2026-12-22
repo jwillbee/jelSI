@@ -33,6 +33,25 @@ from ..paths import KPKG_CACHE_DIR, KPKG_DIR, ensure_directories
 PAGE_ALIGN = 4096
 VECTOR_MAGIC = b"KPVEC1\x00\x00"  # 8-byte header + uint32 count + uint32 dim + float32[count] scales + int8[count, dim]
 
+TLP_LEVELS = ("TLP:CLEAR", "TLP:GREEN", "TLP:AMBER", "TLP:AMBER+STRICT", "TLP:RED")
+TLP_RANK: dict[str, int] = {lvl: idx for idx, lvl in enumerate(TLP_LEVELS)}
+
+
+def normalize_tlp(raw: str | None) -> str:
+    """Normalize Traffic Light Protocol (TLP 2.0) sensitivity labels to canonical form."""
+    s = str(raw or "").strip().upper()
+    if not s:
+        return "TLP:CLEAR"
+    if not s.startswith("TLP:"):
+        s = f"TLP:{s}"
+    if s == "TLP:WHITE":
+        return "TLP:CLEAR"
+    return s if s in TLP_RANK else "TLP:CLEAR"
+
+
+def tlp_allowed(item_tlp: str | None, max_tlp: str | None) -> bool:
+    return TLP_RANK.get(normalize_tlp(item_tlp), 0) <= TLP_RANK.get(normalize_tlp(max_tlp), 4)
+
 ALLOWED_PATHS = {
     "manifest.json",
     "signature.ed25519",
@@ -366,11 +385,12 @@ def chunk_document_structured(
 
 
 def _build_knowledge_sqlite_and_vectors(
-    documents: list[dict[str, Any]],
+    documents: list[dict[str, Any]] | None = None,
     chunk_size: int = 1150,
     pack_name: str = "",
-) -> tuple[bytes, bytes, np.ndarray, list[list[float]], int]:
-    """Create read-only SQLite DB with symbol-aware FTS5 (BM25) + int8 vectors + pack & per-chapter centroids."""
+    records: list[dict[str, Any]] | None = None,
+) -> tuple[bytes, bytes | None, np.ndarray, list[list[float]], int, int]:
+    """Create read-only SQLite DB with symbol-aware FTS5 (BM25) + int8 vectors + optional O(1) typed records table."""
     chunks_rows: list[tuple[int, str, str, str, str, str, str, str]] = []
     vecs: list[np.ndarray] = []
     chapter_centroids: list[list[float]] = []
@@ -378,7 +398,7 @@ def _build_knowledge_sqlite_and_vectors(
     now_iso = datetime.now(timezone.utc).isoformat()
 
     cid = 0
-    for doc in documents:
+    for doc in (documents or []):
         title = str(doc.get("title", "Untitled")).strip() or "Untitled"
         source = str(doc.get("source", "kpkg")).strip() or "kpkg"
         text = str(doc.get("text", "")).strip()
@@ -394,7 +414,6 @@ def _build_knowledge_sqlite_and_vectors(
         )
         for ch_obj in structured_chunks:
             ch = ch_obj["content"]
-            # Deduplicate exact/near-exact duplicate chunks across chapters
             norm_key = hashlib.sha1(re.sub(r"\s+", " ", ch.lower()).encode("utf-8")).hexdigest()
             if norm_key in seen_hashes:
                 continue
@@ -415,16 +434,53 @@ def _build_knowledge_sqlite_and_vectors(
                 c_vec /= cn
                 chapter_centroids.append([round(float(x), 4) for x in c_vec.tolist()])
 
-    if not chunks_rows:
-        raise ValueError("Cannot compile knowledge component with zero text chunks.")
+    record_rows: list[tuple[str, str, str, str, str, str, int, str, str, str, str, str, str]] = []
+    for rec in (records or []):
+        if not isinstance(rec, dict):
+            continue
+        rtype = str(rec.get("record_type") or rec.get("type") or "entity").strip().lower()[:48]
+        val = str(rec.get("value") or "").strip()
+        if not val:
+            continue
+        title = str(rec.get("title") or "").strip()[:180]
+        desc = str(rec.get("description") or "").strip()[:2000]
+        rec_tlp = normalize_tlp(rec.get("tlp"))
+        conf = max(0, min(100, int(rec.get("confidence", 80))))
+        sev = str(rec.get("severity") or "medium").strip().lower()[:24]
+        raw_tags = rec.get("tags") or []
+        tags = [str(t).strip().lower() for t in raw_tags if str(t).strip()][:24] if isinstance(raw_tags, list) else []
+        attrs = rec.get("attrs") if isinstance(rec.get("attrs"), dict) else {}
+        first_seen = str(rec.get("first_seen") or now_iso).strip()[:40]
+        last_seen = str(rec.get("last_seen") or now_iso).strip()[:40]
+        src = str(rec.get("source") or "kpkg").strip()[:160]
+        record_rows.append((
+            rtype,
+            val,
+            val.lower(),
+            title,
+            desc,
+            rec_tlp,
+            conf,
+            sev,
+            json.dumps(tags, ensure_ascii=False),
+            json.dumps(attrs, ensure_ascii=False),
+            first_seen,
+            last_seen,
+            src,
+        ))
 
-    mat = np.stack(vecs).astype(np.float32)
-    centroid = np.mean(mat, axis=0)
-    c_norm = float(np.linalg.norm(centroid))
-    if c_norm > 1e-8:
-        centroid /= c_norm
+    if not chunks_rows and not record_rows:
+        raise ValueError("Cannot compile knowledge component with zero text chunks and zero structured records.")
 
-    vec_bytes = quantize_vectors_int8(mat)
+    vec_bytes: bytes | None = None
+    centroid = np.zeros(EMBED_DIM, dtype=np.float32)
+    if vecs:
+        mat = np.stack(vecs).astype(np.float32)
+        centroid = np.mean(mat, axis=0)
+        c_norm = float(np.linalg.norm(centroid))
+        if c_norm > 1e-8:
+            centroid /= c_norm
+        vec_bytes = quantize_vectors_int8(mat)
 
     with tempfile.TemporaryDirectory() as td:
         db_path = Path(td) / "store.sqlite"
@@ -450,18 +506,44 @@ def _build_knowledge_sqlite_and_vectors(
                 content_rowid='id',
                 tokenize='porter unicode61'
             );
+            CREATE TABLE records (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                record_type TEXT NOT NULL,
+                value TEXT NOT NULL,
+                value_norm TEXT NOT NULL,
+                title TEXT NOT NULL DEFAULT '',
+                description TEXT NOT NULL DEFAULT '',
+                tlp TEXT NOT NULL DEFAULT 'TLP:CLEAR',
+                confidence INTEGER NOT NULL DEFAULT 80,
+                severity TEXT NOT NULL DEFAULT 'medium',
+                tags_json TEXT NOT NULL DEFAULT '[]',
+                attrs_json TEXT NOT NULL DEFAULT '{}',
+                first_seen TEXT NOT NULL DEFAULT '',
+                last_seen TEXT NOT NULL DEFAULT '',
+                source TEXT NOT NULL DEFAULT ''
+            );
+            CREATE INDEX idx_records_type_val ON records(record_type, value_norm);
+            CREATE INDEX idx_records_val ON records(value_norm);
+            CREATE INDEX idx_records_type ON records(record_type);
             """
         )
-        conn.executemany(
-            "INSERT INTO chunks (id, title, source, content, section, chunk_type, symbols, verified_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            chunks_rows,
-        )
-        conn.execute("INSERT INTO chunks_fts(chunks_fts) VALUES('rebuild')")
+        if chunks_rows:
+            conn.executemany(
+                "INSERT INTO chunks (id, title, source, content, section, chunk_type, symbols, verified_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                chunks_rows,
+            )
+            conn.execute("INSERT INTO chunks_fts(chunks_fts) VALUES('rebuild')")
+        if record_rows:
+            conn.executemany(
+                "INSERT INTO records (record_type, value, value_norm, title, description, tlp, confidence, severity, tags_json, attrs_json, first_seen, last_seen, source) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                record_rows,
+            )
         conn.commit()
         conn.close()
         sqlite_bytes = db_path.read_bytes()
 
-    return sqlite_bytes, vec_bytes, centroid.astype(np.float32), chapter_centroids, len(chunks_rows)
+    return sqlite_bytes, vec_bytes, centroid.astype(np.float32), chapter_centroids, len(chunks_rows), len(record_rows)
 
 
 def compile_kpkg(
@@ -479,8 +561,13 @@ def compile_kpkg(
     sanity_checks: list[dict[str, Any]] | None = None,
     domain: str = "general",
     privacy: str = "shareable",
+    *,
+    records: list[dict[str, Any]] | None = None,
+    version: str = "1.0.0",
+    tlp: str = "TLP:CLEAR",
+    feed_url: str = "",
 ) -> dict[str, Any]:
-    """Compile a signed, 4KB-aligned .kpkg portable knowledge package."""
+    """Compile a signed, 4KB-aligned .kpkg portable knowledge package (RAG + optional O(1) typed records + LoRA)."""
     ensure_directories()
     clean_id = re.sub(r"[^a-zA-Z0-9._-]", "-", package_id.strip() or name.strip().lower().replace(" ", "-"))
     if not clean_id:
@@ -491,22 +578,32 @@ def compile_kpkg(
     centroid_vec = np.zeros(EMBED_DIM, dtype=np.float32)
     chapter_centroids: list[list[float]] = []
 
-    # Optional RAG knowledge component
-    if documents:
-        sqlite_bytes, vec_bytes, centroid_vec, chapter_centroids, chunk_count = _build_knowledge_sqlite_and_vectors(
-            documents, pack_name=name.strip() or clean_id
+    # Optional RAG knowledge + structured typed records component
+    if documents or records:
+        sqlite_bytes, vec_bytes, centroid_vec, chapter_centroids, chunk_count, record_count = _build_knowledge_sqlite_and_vectors(
+            documents=documents,
+            pack_name=name.strip() or clean_id,
+            records=records,
         )
         payload_files["knowledge/store.sqlite"] = sqlite_bytes
-        payload_files["knowledge/vectors.usearch"] = vec_bytes
-        components["rag"] = {
-            "chunk_count": chunk_count,
-            "document_count": len(documents),
-            "retrieval_strategy": "hybrid_rrf",
-            "chunker": "structured_atomic_v2",
-            "top_k": 4,
-            "store_path": "knowledge/store.sqlite",
-            "vectors_path": "knowledge/vectors.usearch",
-        }
+        if vec_bytes is not None and chunk_count > 0:
+            payload_files["knowledge/vectors.usearch"] = vec_bytes
+            components["rag"] = {
+                "chunk_count": chunk_count,
+                "document_count": len(documents or []),
+                "retrieval_strategy": "hybrid_rrf",
+                "chunker": "structured_atomic_v2",
+                "top_k": 4,
+                "store_path": "knowledge/store.sqlite",
+                "vectors_path": "knowledge/vectors.usearch",
+            }
+        if record_count > 0:
+            rec_types = sorted({str(r.get("record_type") or r.get("type") or "entity").strip().lower() for r in (records or []) if isinstance(r, dict) and r.get("value")})
+            components["records"] = {
+                "record_count": record_count,
+                "record_types": rec_types,
+                "store_path": "knowledge/store.sqlite",
+            }
 
     # Optional LoRA adapter component
     if lora_gguf_path is not None:
@@ -547,13 +644,17 @@ def compile_kpkg(
     file_hashes = {path: sha256_bytes(raw) for path, raw in payload_files.items()}
     merkle_root = compute_merkle_root(file_hashes)
 
+    norm_tlp = normalize_tlp(tlp)
     manifest = {
-        "schema_version": "kpkg/1.0",
+        "schema_version": "kpkg/2.0" if records else "kpkg/1.0",
         "package_id": clean_id,
+        "version": str(version or "1.0.0").strip()[:48],
         "name": name.strip() or clean_id,
         "description": description.strip(),
         "domain": domain.strip() or "general",
         "privacy": privacy if privacy in ("private", "shareable") else "shareable",
+        "tlp": norm_tlp,
+        "feed_url": str(feed_url or "").strip()[:300],
         "author": {
             "node_id": identity.node_id,
             "public_key_b64": identity.public_key_b64,
@@ -685,6 +786,11 @@ class MountedKpkg:
         self._mm = mmap.mmap(self._fp.fileno(), 0, access=mmap.ACCESS_READ)
 
         self.has_rag = False
+        self.has_records = False
+        self.record_count = 0
+        self.version: str = str(self.manifest.get("version") or "1.0.0")
+        self.tlp: str = normalize_tlp(self.manifest.get("tlp"))
+        self.feed_url: str = str(self.manifest.get("feed_url") or "")
         self.has_adapter = False
         self.adapter_compatible = False
         self.adapter_rejection_reason = ""
@@ -722,28 +828,31 @@ class MountedKpkg:
         with zipfile.ZipFile(self.path, "r") as zf:
             names = set(zf.namelist())
 
-            # 1. Zero-copy mmap() over int8 vectors + read-only SQLite FTS5
-            if "knowledge/vectors.usearch" in names and "knowledge/store.sqlite" in names:
-                v_off, v_size = _locate_member_data_offset(zf, "knowledge/vectors.usearch")
-                if v_size >= 16 and self._mm[v_off : v_off + 8] == VECTOR_MAGIC:
-                    n, d = struct.unpack("<II", self._mm[v_off + 8 : v_off + 16])
-                    scales_off = v_off + 16
-                    q_off = scales_off + n * 4
-                    # Zero-copy NumPy views directly backed by mmap!
-                    self._vec_scales = np.frombuffer(self._mm, dtype=np.float32, count=n, offset=scales_off)
-                    self._vec_q = np.frombuffer(self._mm, dtype=np.int8, count=n * d, offset=q_off).reshape(n, d)
-                    self._vec_count = n
-                    self._vec_dim = d
-                    # Pre-dequantize float32 view for sub-millisecond vector dot products (<25K chunks = <25MB)
-                    if 0 < n <= 25000:
-                        self._vec_f32 = (self._vec_q.astype(np.float32) * (self._vec_scales[:, None] / 127.0))
-
-                # Cache read-only SQLite handle by content SHA256 for FTS5 BM25 queries
+            # 1. Zero-copy mmap() over int8 vectors + read-only SQLite FTS5 / O(1) structured records
+            if "knowledge/store.sqlite" in names:
                 cached_db = KPKG_CACHE_DIR / f"{self.sha256[:16]}.sqlite"
                 if not cached_db.exists():
                     cached_db.write_bytes(zf.read("knowledge/store.sqlite"))
                 self._sqlite_path = cached_db
-                self.has_rag = True
+
+                if "knowledge/vectors.usearch" in names:
+                    v_off, v_size = _locate_member_data_offset(zf, "knowledge/vectors.usearch")
+                    if v_size >= 16 and self._mm[v_off : v_off + 8] == VECTOR_MAGIC:
+                        n, d = struct.unpack("<II", self._mm[v_off + 8 : v_off + 16])
+                        scales_off = v_off + 16
+                        q_off = scales_off + n * 4
+                        self._vec_scales = np.frombuffer(self._mm, dtype=np.float32, count=n, offset=scales_off)
+                        self._vec_q = np.frombuffer(self._mm, dtype=np.int8, count=n * d, offset=q_off).reshape(n, d)
+                        self._vec_count = n
+                        self._vec_dim = d
+                        if 0 < n <= 25000:
+                            self._vec_f32 = (self._vec_q.astype(np.float32) * (self._vec_scales[:, None] / 127.0))
+                    self.has_rag = True
+
+                rec_meta = self.manifest.get("components", {}).get("records")
+                if isinstance(rec_meta, dict) and int(rec_meta.get("record_count", 0)) > 0:
+                    self.has_records = True
+                    self.record_count = int(rec_meta.get("record_count", 0))
 
             # 2. Compatibility Rule for LoRA Adapter
             if "adapter/adapter.gguf" in names:
@@ -890,6 +999,88 @@ class MountedKpkg:
                 )
         return out
 
+    def lookup_records(
+        self,
+        *,
+        value: str = "",
+        record_type: str = "",
+        tag: str = "",
+        min_confidence: int = 0,
+        max_tlp: str = "TLP:RED",
+        limit: int = 50,
+    ) -> list[dict[str, Any]]:
+        """Deterministic O(1) indexed lookup over structured typed records (IOCs, CVEs, TTPs, rules, dataset rows)."""
+        if not self.has_records or self._sqlite_path is None:
+            return []
+        if not tlp_allowed(self.tlp, max_tlp):
+            return []
+
+        clauses: list[str] = []
+        params: list[Any] = []
+        val_clean = (value or "").strip().lower()
+        type_clean = (record_type or "").strip().lower()
+        tag_clean = (tag or "").strip().lower()
+        if val_clean:
+            clauses.append("value_norm = ?")
+            params.append(val_clean)
+        if type_clean:
+            clauses.append("record_type = ?")
+            params.append(type_clean)
+        if min_confidence > 0:
+            clauses.append("confidence >= ?")
+            params.append(int(min_confidence))
+
+        where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        sql = (
+            "SELECT id, record_type, value, title, description, tlp, confidence, severity, "
+            "tags_json, attrs_json, first_seen, last_seen, source "
+            f"FROM records {where_sql} ORDER BY confidence DESC, id ASC LIMIT ?"
+        )
+        params.append(max(1, min(500, int(limit) * (3 if tag_clean else 1))))
+
+        conn = self._get_ro_conn()
+        try:
+            rows = conn.execute(sql, tuple(params)).fetchall()
+        except sqlite3.OperationalError:
+            return []
+
+        out: list[dict[str, Any]] = []
+        for r in rows:
+            rec_tlp = normalize_tlp(r["tlp"])
+            if not tlp_allowed(rec_tlp, max_tlp):
+                continue
+            try:
+                tags = json.loads(r["tags_json"] or "[]")
+            except Exception:
+                tags = []
+            if tag_clean and tag_clean not in [str(t).lower() for t in tags]:
+                continue
+            try:
+                attrs = json.loads(r["attrs_json"] or "{}")
+            except Exception:
+                attrs = {}
+            out.append({
+                "package_id": self.package_id,
+                "package_name": self.name,
+                "package_version": self.version,
+                "record_id": r["id"],
+                "record_type": r["record_type"],
+                "value": r["value"],
+                "title": r["title"],
+                "description": r["description"],
+                "tlp": rec_tlp,
+                "confidence": int(r["confidence"]),
+                "severity": r["severity"],
+                "tags": tags,
+                "attrs": attrs,
+                "first_seen": r["first_seen"],
+                "last_seen": r["last_seen"],
+                "source": r["source"],
+            })
+            if len(out) >= limit:
+                break
+        return out
+
     def close(self) -> None:
         with self._sqlite_lock:
             for c in self._sqlite_conns:
@@ -917,10 +1108,13 @@ class MountedKpkg:
     def summary(self) -> dict[str, Any]:
         return {
             "package_id": self.package_id,
+            "version": self.version,
             "name": self.name,
             "description": self.manifest.get("description", ""),
             "domain": self.manifest.get("domain", "general"),
             "privacy": self.manifest.get("privacy", "shareable"),
+            "tlp": self.tlp,
+            "feed_url": self.feed_url,
             "filename": self.path.name,
             "content_uri": self.content_uri,
             "sha256": self.sha256,
@@ -929,6 +1123,8 @@ class MountedKpkg:
             "signature_verified": True,
             "has_rag": self.has_rag,
             "chunk_count": self._vec_count,
+            "has_records": self.has_records,
+            "record_count": self.record_count,
             "has_adapter": self.has_adapter,
             "adapter_compatible": self.adapter_compatible,
             "adapter_rejection_reason": self.adapter_rejection_reason,
