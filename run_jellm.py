@@ -135,17 +135,30 @@ def main() -> int:
 
     log_path = _ensure_stdio()
     try:
-        from jellm.desktop import launch_desktop
         from jellm.server import run_server
 
-        if "--server-only" in sys.argv:
-            port_override = None
-            if "--port" in sys.argv:
-                idx = sys.argv.index("--port")
+        def _arg_val(flag: str) -> str | None:
+            if flag in sys.argv:
+                idx = sys.argv.index(flag)
                 if idx + 1 < len(sys.argv):
-                    port_override = int(sys.argv[idx + 1])
-            run_server(port=port_override)
+                    return str(sys.argv[idx + 1]).strip()
+            return None
+
+        edition_override = _arg_val("--edition")
+        if edition_override:
+            os.environ["JELSI_EDITION"] = edition_override
+        if "--require-api-auth" in sys.argv:
+            os.environ["JELSI_REQUIRE_API_AUTH"] = "1"
+
+        if "--headless" in sys.argv or "--server-only" in sys.argv:
+            _attach_parent_console_if_windows()
+            host_override = _arg_val("--host")
+            port_str = _arg_val("--port")
+            port_override = int(port_str) if port_str else None
+            run_server(host=host_override, port=port_override)
             return 0
+
+        from jellm.desktop import launch_desktop
         return launch_desktop(browser_only="--browser" in sys.argv)
     except Exception as exc:
         tb = traceback.format_exc()

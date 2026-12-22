@@ -13,6 +13,7 @@ import atexit
 import ctypes
 import json
 import logging
+import os
 import platform
 import re
 import sqlite3
@@ -107,7 +108,9 @@ from .core.reasoning_router import (
 )
 from .core.resources import probe_hardware, validate_hardware_limits
 from .core.runtime_setup import STARTER_MODEL, RuntimeSetupManager
+from .core.api_auth import ApiKeyStore, required_scope_for_request
 from .core.logging_utils import log_event
+from .editions import EditionManifest, get_active_edition
 from .core.self_coder import (
     JELSI_CAPABILITIES_FACT_SHEET,
     SELF_ARCHITECTURE_MAP,
@@ -308,21 +311,30 @@ class ConversationStore:
                 conn.execute("PRAGMA user_version = 2")
             conn.commit()
 
-    def create(self, title: str = "New Chat") -> dict[str, Any]:
+    def create(self, title: str = "New Chat", scope_id: str = "") -> dict[str, Any]:
         now = datetime.now(timezone.utc).isoformat()
+        clean_scope = str(scope_id or "").strip()[:80]
         with self._lock, self._connect() as conn:
             cur = conn.execute(
-                "INSERT INTO conversations (title, created_at, updated_at) VALUES (?, ?, ?)",
-                (title.strip() or "New Chat", now, now),
+                "INSERT INTO conversations (title, scope_id, created_at, updated_at) VALUES (?, ?, ?, ?)",
+                (title.strip() or "New Chat", clean_scope, now, now),
             )
             conn.commit()
-            return {"id": cur.lastrowid, "title": title, "created_at": now, "updated_at": now}
+            return {"id": cur.lastrowid, "title": title, "scope_id": clean_scope, "created_at": now, "updated_at": now}
 
-    def list_all(self) -> list[dict[str, Any]]:
+    def list_all(self, scope_id: str | None = None) -> list[dict[str, Any]]:
         with self._lock, self._connect() as conn:
-            rows = conn.execute(
-                "SELECT id, title, created_at, updated_at FROM conversations ORDER BY updated_at DESC, id DESC"
-            ).fetchall()
+            if scope_id is not None:
+                clean_scope = str(scope_id).strip()[:80]
+                rows = conn.execute(
+                    "SELECT id, title, scope_id, created_at, updated_at FROM conversations "
+                    "WHERE scope_id = ? ORDER BY updated_at DESC, id DESC",
+                    (clean_scope,),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    "SELECT id, title, scope_id, created_at, updated_at FROM conversations ORDER BY updated_at DESC, id DESC"
+                ).fetchall()
             return [dict(r) for r in rows]
 
     def delete(self, conv_id: int) -> bool:
@@ -526,6 +538,7 @@ class JeLLMApp:
     def __init__(self) -> None:
         ensure_directories()
         self.config = ConfigStore()
+        self.api_keys = ApiKeyStore()
         self.guardrails = GuardrailEngine()
         self.web = WebGateway(self.guardrails)
         self.storage = ExternalStorageManager()
@@ -563,6 +576,12 @@ class JeLLMApp:
         self._lan_server: Any = None
         self._lan_lock = threading.Lock()
         atexit.register(self.shutdown)
+
+    def get_active_edition(self) -> EditionManifest:
+        """Resolve the active jelSI Edition manifest (env JELSI_EDITION overrides config.app.edition)."""
+        env_ed = str(os.environ.get("JELSI_EDITION") or "").strip()
+        cfg_ed = str(self.config.section("app").get("edition") or "core").strip()
+        return get_active_edition(env_ed or cfg_ed)
         self.sync_active_kpkgs_async()
 
     def get_network_share_info(self) -> dict[str, Any]:
@@ -916,6 +935,9 @@ class JeLLMApp:
             inet_cfg,
             assistant_name=str(model_cfg.get("assistant_name", "jelSI")),
         )
+        edition = self.get_active_edition()
+        if edition.system_prompt_overlay.strip():
+            sys_prompt += "\n\n" + edition.system_prompt_overlay.strip()
         sys_prompt += (
             "\n\nSELF-HONESTY RULE: Never claim 'Patch Applied', 'Unit Test Added', or that you modified files on disk "
             "unless a verified tool or the Self-Code Engine actually executed and confirmed the edit in this turn."
@@ -1732,6 +1754,7 @@ def create_starlette_app(jellm: JeLLMApp | None = None) -> Starlette:
             {
                 "app": __app_name__,
                 "version": __version__,
+                "edition": core.get_active_edition().edition_id,
                 "status": "ok",
                 "internet_enabled": cfg["internet"]["enabled"],
                 "active_backend": cfg["model"]["active_backend"],
@@ -1881,12 +1904,18 @@ def create_starlette_app(jellm: JeLLMApp | None = None) -> Starlette:
         return JSONResponse(updated)
 
     # --- Conversations & Chat ---
-    async def list_conversations(_request: Request):
-        return JSONResponse({"conversations": core.conversations.list_all()})
+    async def list_conversations(request: Request):
+        bound_scope = str(getattr(request.state, "bound_scope_id", "") or "").strip()
+        q_scope = request.query_params.get("scope_id")
+        eff_scope = bound_scope if bound_scope else (str(q_scope).strip() if q_scope is not None else None)
+        return JSONResponse({"conversations": core.conversations.list_all(scope_id=eff_scope)})
 
     async def create_conversation(request: Request):
         body = await request.json() if await request.body() else {}
-        conv = core.conversations.create(body.get("title", "New Chat"))
+        bound_scope = str(getattr(request.state, "bound_scope_id", "") or "").strip()
+        req_scope = str(body.get("scope_id") or "").strip()
+        eff_scope = bound_scope or req_scope
+        conv = core.conversations.create(body.get("title", "New Chat"), scope_id=eff_scope)
         return JSONResponse(conv)
 
     async def delete_conversation(request: Request):
@@ -5521,6 +5550,60 @@ def create_starlette_app(jellm: JeLLMApp | None = None) -> Starlette:
                 )
                 raise
 
+    class _ApiAuthMiddleware:
+        """Enforce scoped Bearer / X-jelSI-API-Key authentication for headless, embedded & remote API calls."""
+
+        def __init__(self, asgi_app):
+            self.asgi_app = asgi_app
+
+        async def __call__(self, scope, receive, send):
+            if scope.get("type") != "http":
+                return await self.asgi_app(scope, receive, send)
+            path = str(scope.get("path") or "")
+            method = str(scope.get("method") or "GET")
+            req_scope = required_scope_for_request(method, path)
+            if req_scope is None:
+                return await self.asgi_app(scope, receive, send)
+
+            headers = {k.decode("latin-1").lower(): v.decode("latin-1") for k, v in (scope.get("headers") or [])}
+            token = ""
+            auth_hdr = headers.get("authorization", "")
+            if auth_hdr.lower().startswith("bearer "):
+                token = auth_hdr[7:].strip()
+            elif headers.get("x-jelsi-api-key"):
+                token = headers["x-jelsi-api-key"].strip()
+
+            client = scope.get("client")
+            client_host = str(client[0]) if (isinstance(client, (tuple, list)) and client) else "127.0.0.1"
+            is_loopback = client_host in ("127.0.0.1", "::1", "localhost", "testclient")
+            require_loopback = bool(
+                os.environ.get("JELSI_REQUIRE_API_AUTH") == "1"
+                or core.config.section("api").get("require_auth_on_loopback", False)
+            )
+            has_keys = bool(core.api_keys.list_keys())
+
+            if token:
+                key_meta = core.api_keys.verify_token(token, required_scope=req_scope)
+                if key_meta is None:
+                    # Distinguish invalid key (401) vs valid key lacking scope (403)
+                    valid_any = core.api_keys.verify_token(token, required_scope=None)
+                    status = 403 if valid_any is not None else 401
+                    msg = f"API key lacks required scope '{req_scope}'." if status == 403 else "Invalid or revoked jelSI API key."
+                    log_event("api_auth", "denied", level="WARNING", status=status, path=path, required_scope=req_scope)
+                    resp = JSONResponse({"error": msg}, status_code=status)
+                    await resp(scope, receive, send)
+                    return
+                scope.setdefault("state", {})["api_key_id"] = key_meta["key_id"]
+                scope["state"]["bound_scope_id"] = key_meta.get("bound_scope_id", "")
+            elif require_loopback or (not is_loopback and has_keys):
+                log_event("api_auth", "missing_token", level="WARNING", path=path, client_host=client_host)
+                resp = JSONResponse({"error": "Authentication required (Authorization: Bearer jelsi_sk_...)."}, status_code=401)
+                await resp(scope, receive, send)
+                return
+
+            return await self.asgi_app(scope, receive, send)
+
+    app.add_middleware(_ApiAuthMiddleware)
     app.add_middleware(_RuntimeErrorCaptureMiddleware)
 
     app.add_middleware(

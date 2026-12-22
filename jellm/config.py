@@ -38,6 +38,9 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "developer_mode": False,  # Explicit opt-in to unlock Dev Studio (self-diagnostics, self-patching, self-rebuild)
         "code_workspace_dir": "",  # Optional writable jelSI source folder for packaged self-code updates
     },
+    "api": {
+        "require_auth_on_loopback": False,  # Set True for hardened headless/embedded server deployments
+    },
     "hardware": {
         "ram_limit_gb": 16.0,       # Default 16GB, min 8GB, scalable upward if hardware allows
         "storage_limit_gb": 100.0,  # Default 100GB, min 50GB, scalable upward if hardware/external storage allows
