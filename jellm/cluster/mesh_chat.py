@@ -12,6 +12,7 @@ without leaving jelSI:
 from __future__ import annotations
 
 import json
+import contextlib
 import sqlite3
 import threading
 import urllib.request
@@ -36,10 +37,18 @@ class MeshChatManager:
         self._lock = threading.RLock()
         self._init_db()
 
-    def _connect(self) -> sqlite3.Connection:
+    @contextlib.contextmanager
+    def _connect(self):
         conn = sqlite3.connect(str(self.db_path), timeout=10)
         conn.row_factory = sqlite3.Row
-        return conn
+        try:
+            yield conn
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
 
     def _init_db(self) -> None:
         with self._lock, self._connect() as conn:
@@ -149,10 +158,15 @@ class MeshChatManager:
             body["pqc_signature_b64"] = sigs["pqc_signature_b64"]
         return body
 
+    @staticmethod
+    def _is_peer_active(peer: dict[str, Any]) -> bool:
+        trust = str(peer.get("trust") or "trusted").strip().lower()
+        return trust == "trusted" and bool(peer.get("enabled", True))
+
     def _verify_envelope(self, signed_payload: dict[str, Any]) -> dict[str, Any]:
         """Verify incoming Ed25519 + NIST FIPS 204 ML-DSA-65 signature against a trusted peer."""
         from_id = str(signed_payload.get("from_node_id") or "").strip()
-        peer = next((p for p in self.core.mesh.list_peers() if p.get("node_id") == from_id and p.get("enabled", True)), None)
+        peer = next((p for p in self.core.mesh.list_peers() if p.get("node_id") == from_id and self._is_peer_active(p)), None)
         if not peer:
             raise PermissionError(f"Unknown or disabled mesh peer: '{from_id}'")
         sig = str(signed_payload.get("signature") or "")
@@ -194,7 +208,7 @@ class MeshChatManager:
         target_id = (recipient_node_id or "").strip()
         channel = target_id if target_id else "all"
 
-        peers = [p for p in self.core.mesh.list_peers() if p.get("enabled")]
+        peers = [p for p in self.core.mesh.list_peers() if self._is_peer_active(p)]
         if target_id:
             targets = [p for p in peers if p.get("node_id") == target_id]
         else:
@@ -338,7 +352,7 @@ class MeshChatManager:
         if propagate:
             signed = self._sign_envelope({"msg_id": msg_id, "emoji": em, "actor_name": actor})
             for peer in self.core.mesh.list_peers():
-                if peer.get("enabled") and peer.get("endpoint"):
+                if self._is_peer_active(peer) and peer.get("endpoint"):
                     try:
                         self._post_peer_json(str(peer["endpoint"]), "/api/cluster/chat/react/receive", signed, timeout=5.0)
                     except Exception:
