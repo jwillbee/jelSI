@@ -16,6 +16,7 @@ import logging
 import os
 import platform
 import re
+import contextlib
 import sqlite3
 import subprocess
 import threading
@@ -262,10 +263,18 @@ class ConversationStore:
         self._lock = threading.RLock()
         self._init_db()
 
-    def _connect(self) -> sqlite3.Connection:
+    @contextlib.contextmanager
+    def _connect(self):
         conn = sqlite3.connect(str(self.db_path))
         conn.row_factory = sqlite3.Row
-        return conn
+        try:
+            yield conn
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
 
     def _init_db(self) -> None:
         with self._lock, self._connect() as conn:
@@ -669,7 +678,16 @@ class JeLLMApp:
         except Exception:
             pass
         try:
+            if getattr(self, "vibe", None) is not None:
+                self.vibe.stop_all_previews()
+        except Exception:
+            pass
+        try:
             self._ctx_pool.shutdown(wait=False)
+        except Exception:
+            pass
+        try:
+            close_jelsi_loggers()
         except Exception:
             pass
 

@@ -75,8 +75,11 @@ def _slugify(name: str) -> str:
 
 
 def _validate_rel_path(project_root: Path, rel_path: str) -> Path:
-    raw = str(rel_path or "").replace("\\", "/").strip().lstrip("/")
-    if not raw or ".." in raw.split("/") or raw.startswith(".jelsi_") or raw.startswith(".git"):
+    orig = str(rel_path or "").strip()
+    if not orig or "\x00" in orig or orig.startswith(("/", "\\")) or re.match(r"^[A-Za-z]:", orig):
+        raise ValueError(f"Unsafe absolute or malformed project file path: '{rel_path}'")
+    raw = orig.replace("\\", "/")
+    if ".." in raw.split("/") or raw.startswith(".jelsi_") or raw.startswith(".git"):
         raise ValueError(f"Unsafe project file path: '{rel_path}'")
     full = (project_root / raw).resolve()
     root_res = project_root.resolve()

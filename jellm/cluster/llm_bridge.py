@@ -21,6 +21,9 @@ from ..core.web_gateway import InternetDisabledError
 from ..paths import CLUSTER_DIR, ensure_directories
 
 
+_LOCAL_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+
 def _is_local_url(url: str) -> bool:
     host = (urllib.parse.urlparse(url).hostname or "").lower()
     if host in ("localhost", "127.0.0.1", "::1"):
@@ -148,7 +151,8 @@ class MultiLLMBridge:
                 }
             ).encode("utf-8")
             req = urllib.request.Request(endpoint, data=body, headers=headers, method="POST")
-            with urllib.request.urlopen(req, timeout=60) as resp:
+            open_fn = _LOCAL_OPENER.open if _is_local_url(endpoint) else urllib.request.urlopen
+            with open_fn(req, timeout=60) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
             content = data["choices"][0]["message"]["content"]
             return {"connector_id": connector_id, "name": conn["name"], "model": model, "content": content}
@@ -170,7 +174,8 @@ class MultiLLMBridge:
             if sys_prompt:
                 payload["system"] = sys_prompt
             req = urllib.request.Request(endpoint, data=json.dumps(payload).encode("utf-8"), headers=headers, method="POST")
-            with urllib.request.urlopen(req, timeout=60) as resp:
+            open_fn = _LOCAL_OPENER.open if _is_local_url(endpoint) else urllib.request.urlopen
+            with open_fn(req, timeout=60) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
             content = "".join(b.get("text", "") for b in data.get("content", []) if b.get("type") == "text")
             return {"connector_id": connector_id, "name": conn["name"], "model": model, "content": content}
@@ -188,7 +193,8 @@ class MultiLLMBridge:
                 headers={"Content-Type": "application/json"},
                 method="POST",
             )
-            with urllib.request.urlopen(req, timeout=60) as resp:
+            open_fn = _LOCAL_OPENER.open if _is_local_url(endpoint) else urllib.request.urlopen
+            with open_fn(req, timeout=60) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
             parts = data["candidates"][0]["content"]["parts"]
             content = "".join(p.get("text", "") for p in parts)

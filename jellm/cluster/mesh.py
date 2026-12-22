@@ -1194,7 +1194,12 @@ class MeshCluster:
         """
         ep = str(peer.get("endpoint") or "").strip().rstrip("/")
         peer_ek = str(peer.get("mlkem768_public_key_b64") or "").strip()
-        http_open = opener.open if opener is not None else urllib.request.urlopen
+        if opener is not None:
+            http_open = opener.open
+        elif _is_local_url(ep):
+            http_open = _LOCAL_OPENER.open
+        else:
+            http_open = urllib.request.urlopen
 
         if PQC_AVAILABLE and self.identity.pqc_enabled and peer_ek and peer.get("node_id"):
             sealed_req = pqc_tunnel_seal(
@@ -1248,7 +1253,9 @@ class MeshCluster:
                     headers={"Content-Type": "application/json"},
                     method="POST",
                 )
-                with urllib.request.urlopen(req, timeout=20) as resp:
+                ep_url = str(record.get("endpoint") or "").strip().rstrip("/")
+                open_fn = _LOCAL_OPENER.open if _is_local_url(ep_url) else urllib.request.urlopen
+                with open_fn(req, timeout=20) as resp:
                     data = json.loads(resp.read().decode("utf-8"))
             record["status"] = "completed"
             record["response"] = data.get("content", "")

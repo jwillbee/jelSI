@@ -443,4 +443,48 @@ def test_mesh_groups_tlp_ceiling_and_auto_sync(tmp_path: Path):
         kpkg.close_all()
 
 
+def test_vibe_absolute_and_drive_path_rejection(tmp_path: Path):
+    import pytest
+    from jellm.core.vibe_workspace import VibeProjectManager
+
+    vm = VibeProjectManager(projects_dir=tmp_path / "projects", exports_dir=tmp_path / "exports")
+    proj = vm.create_project("PathSec", template="web_static")
+    pid = proj["project_id"]
+    for bad in ("/etc/passwd", "\\Windows\\System32\\cmd.exe", "C:\\evil.txt", "a\x00b.py", "../escape.py"):
+        with pytest.raises(ValueError):
+            vm.apply_files(pid, {bad: "x"})
+
+
+def test_sqlite_stores_release_file_handles_immediately(tmp_path: Path):
+    from jellm.ml.grounding import GroundingStore
+    from jellm.server import ConversationStore
+
+    conv_db = tmp_path / "conv_close.db"
+    ground_db = tmp_path / "ground_close.db"
+    cs = ConversationStore(db_path=conv_db)
+    cs.create(title="Handle Check", scope_id="test:1")
+    gs = GroundingStore(db_path=ground_db)
+    gs.add_document("Test Doc", "Quick grounding handle check.", source="unit")
+    # Without waiting for GC, both DB files must be immediately un-linkable on Windows!
+    conv_db.unlink()
+    ground_db.unlink()
+    assert not conv_db.exists() and not ground_db.exists()
+
+
+def test_api_scope_mapping_uniformity_and_local_proxy_bypass():
+    from jellm.cluster.llm_bridge import _is_local_url
+    from jellm.core.api_auth import required_scope_for_request
+
+    assert required_scope_for_request("GET", "/api/projects") == "studio"
+    assert required_scope_for_request("POST", "/api/vibe/projects") == "studio"
+    assert required_scope_for_request("GET", "/api/cluster/groups") == "mesh"
+    assert required_scope_for_request("GET", "/api/mesh/groups") == "mesh"
+    assert required_scope_for_request("GET", "/api/kpkg/feeds") == "kpkg:read"
+    assert required_scope_for_request("POST", "/api/kpkg/feeds") == "kpkg:write"
+    assert _is_local_url("http://127.0.0.1:8420") is True
+    assert _is_local_url("http://192.168.1.50:8420") is True
+    assert _is_local_url("https://api.example.com") is False
+
+
+
 

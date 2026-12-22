@@ -20,12 +20,14 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from ..cluster.llm_bridge import _is_local_url
 from ..core.logging_utils import log_event
 from ..core.web_gateway import InternetDisabledError
 from ..paths import KPKG_DIR, ensure_directories
 from .package import KpkgSecurityError, verify_kpkg
 
 FEEDS_STATE_PATH = KPKG_DIR / "feeds.json"
+_LOCAL_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 
 class KpkgFeedManager:
@@ -173,10 +175,12 @@ class KpkgFeedManager:
             return {"updated": True, "status": "updated", "version": self._feeds[feed_id]["installed_version"], "installed": inst}
 
         url = feed["url"]
-        if url.startswith(("http://", "https://")) and not cfg.get("internet", {}).get("enabled", False):
+        is_local = _is_local_url(url)
+        if url.startswith(("http://", "https://")) and not is_local and not cfg.get("internet", {}).get("enabled", False):
             raise InternetDisabledError("Enable Online Mode to sync remote HTTP/HTTPS .kpkg feeds.")
         req = urllib.request.Request(url, headers={"User-Agent": "jelSI-FeedSync/2.0"}, method="GET")
-        with urllib.request.urlopen(req, timeout=45) as resp:
+        open_fn = _LOCAL_OPENER.open if is_local else urllib.request.urlopen
+        with open_fn(req, timeout=45) as resp:
             raw_bytes = resp.read()
         fname = url.rsplit("/", 1)[-1] or f"{feed['package_id'] or feed_id}.kpkg"
         if not fname.lower().endswith(".kpkg"):

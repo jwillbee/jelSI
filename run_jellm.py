@@ -1,4 +1,4 @@
-"""Top-level launcher for jelLM (safe under pythonw.exe, source, & PyInstaller frozen bundles)."""
+"""Top-level launcher for jelSI (safe under pythonw.exe, source, & PyInstaller frozen bundles)."""
 from __future__ import annotations
 
 import os
@@ -119,17 +119,17 @@ def main() -> int:
             def _progress(_pct: int, _d: float, _t: float, msg: str) -> None:
                 print(msg, flush=True)
 
-            print(f"Setting up jelLM local engine in: {RUNTIME_DIR}", flush=True)
+            print(f"Setting up jelSI local engine in: {RUNTIME_DIR}", flush=True)
             install_llama_cpp(target_dir=RUNTIME_DIR, on_progress=_progress)
             if "--runtime-only" not in sys.argv:
                 print(f"Setting up starter model in: {MODELS_DIR}", flush=True)
                 install_starter_model(models_dir=MODELS_DIR, on_progress=_progress)
-            print("jelLM setup complete! You can now launch jelLM.exe.", flush=True)
+            print("jelSI setup complete! You can now launch jelSI.exe.", flush=True)
             return 0
         except Exception as exc:
             tb = traceback.format_exc()
             with open(log_path, "a", encoding="utf-8") as f:
-                f.write("\n=== jelLM Setup Error ===\n" + tb + "\n")
+                f.write("\n=== jelSI Setup Error ===\n" + tb + "\n")
             print(f"ERROR during setup: {exc}", file=sys.stderr, flush=True)
             return 1
 
@@ -163,10 +163,10 @@ def main() -> int:
     except Exception as exc:
         tb = traceback.format_exc()
         with open(log_path, "a", encoding="utf-8") as f:
-            f.write("\n=== jelLM Startup Error ===\n" + tb + "\n")
+            f.write("\n=== jelSI Startup Error ===\n" + tb + "\n")
         _show_error_box(
-            "jelLM Startup Error",
-            f"jelLM encountered an error while starting:\n\n{exc}\n\nDetails logged to:\n{log_path}",
+            "jelSI Startup Error",
+            f"jelSI encountered an error while starting:\n\n{exc}\n\nDetails logged to:\n{log_path}",
         )
         return 1
 
