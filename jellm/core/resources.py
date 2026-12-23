@@ -173,10 +173,107 @@ def _classify_scale_tier(ram_limit_gb: float) -> dict[str, Any]:
     if ram_limit_gb < 12.0:
         return {"tier": "Compact (8-12 GB)", "recommended_params": "1.5B-4B Q4", "recommended_ctx": 8192}
     if ram_limit_gb <= 20.0:
-        return {"tier": "Standard (16 GB)", "recommended_params": "3B-8B Q4", "recommended_ctx": 16384}
+        return {"tier": "Standard (16 GB)", "recommended_params": "3B-8B Q4 / 30B-A3B MoE", "recommended_ctx": 16384}
     if ram_limit_gb <= 40.0:
-        return {"tier": "Workstation (24-32 GB)", "recommended_params": "7B-14B Q4/Q6", "recommended_ctx": 32768}
-    return {"tier": "Pro Scale (48+ GB)", "recommended_params": "32B-70B Q4+", "recommended_ctx": 32768}
+        return {"tier": "Workstation (24-32 GB)", "recommended_params": "14B Q4 / 30B-A3B Q4 MoE", "recommended_ctx": 32768}
+    if ram_limit_gb <= 80.0:
+        return {"tier": "Pro Scale (48-64 GB)", "recommended_params": "32B Q4 / 70B IQ3", "recommended_ctx": 32768}
+    return {"tier": "Hive Frontier (96+ GB)", "recommended_params": "70B Q4 / 235B-A22B MoE", "recommended_ctx": 32768}
+
+
+HIVE_SCALING_TIERS: list[dict[str, Any]] = [
+    {
+        "tier_id": "minimal_8gb",
+        "label": "Tier 1 · Minimal Edge (8–12 GB)",
+        "min_ram_gb": 6.0,
+        "recommended_hot_pool_mb": 128,
+        "recommended_kv_quant": "kivi_q8_q4",
+        "dense_models": ["qwen3-1.7b-q4_k_m", "qwen3-4b-q4_k_m", "phi-4-mini-reasoning-q4_k_m"],
+        "moe_models": [],
+    },
+    {
+        "tier_id": "standard_16gb",
+        "label": "Tier 2 · Standard Laptop (16 GB)",
+        "min_ram_gb": 12.0,
+        "recommended_hot_pool_mb": 256,
+        "recommended_kv_quant": "kivi_q8_q4",
+        "dense_models": ["qwen3-4b-q4_k_m", "qwen3-8b-iq4_xs", "qwen3-8b-q4_k_m"],
+        "moe_models": ["qwen3-30b-a3b-iq3_xxs"],
+    },
+    {
+        "tier_id": "workstation_32gb",
+        "label": "Tier 3 · Workstation / 2×16 GB Hive (24–32 GB)",
+        "min_ram_gb": 22.0,
+        "recommended_hot_pool_mb": 512,
+        "recommended_kv_quant": "kivi_q8_q4",
+        "dense_models": ["phi-4-14b-q4_k_m", "qwen2.5-14b-instruct-q4_k_m"],
+        "moe_models": ["qwen3-30b-a3b-q4_k_m"],
+    },
+    {
+        "tier_id": "pro_64gb",
+        "label": "Tier 4 · Pro Rig / 4×16 GB Hive (48–64 GB)",
+        "min_ram_gb": 44.0,
+        "recommended_hot_pool_mb": 768,
+        "recommended_kv_quant": "q8_0",
+        "dense_models": ["qwen2.5-32b-instruct-q4_k_m", "llama-3.3-70b-instruct-iq4_xs"],
+        "moe_models": ["qwen3-30b-a3b-q4_k_m"],
+    },
+    {
+        "tier_id": "hive_frontier_128gb",
+        "label": "Tier 5 · Enterprise / 6–8 Node Hive (96–128 GB+)",
+        "min_ram_gb": 88.0,
+        "recommended_hot_pool_mb": 1024,
+        "recommended_kv_quant": "q8_0",
+        "dense_models": ["llama-3.3-70b-instruct-iq4_xs"],
+        "moe_models": ["qwen3-235b-a22b-iq2_xxs"],
+    },
+]
+
+
+def compute_hive_scaling_ladder(
+    local_ram_gb: float,
+    rpc_peer_ram_gbs: list[float] | None = None,
+) -> dict[str, Any]:
+    """Compute unified local + jelMesh RPC hive capacity, unlocked dense/MoE tiers, and next-tier hint."""
+    local_gb = max(4.0, float(local_ram_gb or 8.0))
+    peers = [max(0.0, float(x)) for x in (rpc_peer_ram_gbs or []) if float(x) > 0]
+    # Assume ~75% of each connected RPC worker's RAM is safely poolable for distributed tensor offload
+    pooled_peer_gb = round(sum(p * 0.75 for p in peers), 1)
+    effective_gb = round(local_gb + pooled_peer_gb, 1)
+
+    active_tier = HIVE_SCALING_TIERS[0]
+    next_tier: dict[str, Any] | None = None
+    unlocked: list[dict[str, Any]] = []
+    for t in HIVE_SCALING_TIERS:
+        if effective_gb >= float(t["min_ram_gb"]):
+            active_tier = t
+            unlocked.append(t)
+        elif next_tier is None:
+            next_tier = t
+
+    next_hint = ""
+    if next_tier is not None:
+        deficit = round(max(0.0, float(next_tier["min_ram_gb"]) - effective_gb), 1)
+        nodes_16 = max(1, int((deficit + 11.9) // 12.0))
+        next_hint = (
+            f"Add ~{deficit} GB pooled RAM (e.g., {nodes_16} additional 16 GB jelMesh peer"
+            f"{'s' if nodes_16 != 1 else ''}) to unlock {next_tier['label']} "
+            f"({', '.join(next_tier['moe_models'] or next_tier['dense_models'])})."
+        )
+
+    return {
+        "local_ram_gb": round(local_gb, 1),
+        "rpc_peer_count": len(peers),
+        "pooled_peer_ram_gb": pooled_peer_gb,
+        "effective_hive_ram_gb": effective_gb,
+        "active_tier": active_tier,
+        "unlocked_tier_ids": [t["tier_id"] for t in unlocked],
+        "unlocked_dense_models": list(dict.fromkeys(m for t in unlocked for m in t["dense_models"])),
+        "unlocked_moe_models": list(dict.fromkeys(m for t in unlocked for m in t["moe_models"])),
+        "next_tier": next_tier,
+        "next_tier_hint": next_hint,
+        "all_tiers": HIVE_SCALING_TIERS,
+    }
 
 
 def recommend_adaptive_context_length(

@@ -173,7 +173,36 @@ def test_moe_detection_and_memory_tier_http_endpoints(tmp_path: Path):
             assert r.status == 200
             ps = json.loads(r.read().decode("utf-8"))
         assert ps["ok"] is True
+
+        with _LOCAL_OPENER.open(f"{base}/api/system/scaling-ladder", timeout=5.0) as r:
+            assert r.status == 200
+            sl = json.loads(r.read().decode("utf-8"))
+        assert "scaling_ladder" in sl and "active_tier" in sl["scaling_ladder"]
     finally:
         srv.should_exit = True
         th.join(timeout=3)
         core.shutdown()
+
+
+def test_hive_scaling_ladder_progression_minimal_to_frontier():
+    from jellm.core.resources import compute_hive_scaling_ladder
+
+    # 8GB minimal laptop -> Tier 1
+    t1 = compute_hive_scaling_ladder(8.0)
+    assert t1["active_tier"]["tier_id"] == "minimal_8gb"
+
+    # 16GB standard laptop -> Tier 2 (unlocks Qwen3-8B-IQ4_XS + Qwen3-30B-A3B MoE)
+    t2 = compute_hive_scaling_ladder(16.0)
+    assert t2["active_tier"]["tier_id"] == "standard_16gb"
+    assert "qwen3-8b-iq4_xs" in t2["unlocked_dense_models"]
+    assert "qwen3-30b-a3b-iq3_xxs" in t2["unlocked_moe_models"]
+
+    # 2x 16GB jelMesh Hive (16GB local + 16GB peer) -> Tier 3 (unlocks full Qwen3-30B-A3B Q4 MoE!)
+    t3 = compute_hive_scaling_ladder(16.0, rpc_peer_ram_gbs=[16.0])
+    assert t3["active_tier"]["tier_id"] == "workstation_32gb"
+    assert "qwen3-30b-a3b-q4_k_m" in t3["unlocked_moe_models"]
+
+    # 7-node 16GB jelMesh Hive (16GB local + 6x 16GB peers = 88GB pooled) -> Tier 5 (unlocks Qwen3-235B-A22B Frontier MoE!)
+    t5 = compute_hive_scaling_ladder(16.0, rpc_peer_ram_gbs=[16.0] * 6)
+    assert t5["active_tier"]["tier_id"] == "hive_frontier_128gb"
+    assert "qwen3-235b-a22b-iq2_xxs" in t5["unlocked_moe_models"]

@@ -749,6 +749,8 @@ class LlamaServerEngine:
                         ]
                         if valid_parts:
                             cmd.extend(["--spec-type", ",".join(valid_parts)])
+                            if "ngram-mod" in valid_parts:
+                                cmd.extend(["--spec-ngram-mod-n-max", "16"])
                             if "ngram-cache" in valid_parts:
                                 cmd.extend(["--lookup-cache-dynamic", str(ngram_cache_file)])
 

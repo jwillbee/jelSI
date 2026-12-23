@@ -10,6 +10,7 @@ from starlette.routing import Route
 
 from ..core.api_auth import VALID_SCOPES
 from ..core.logging_utils import log_event, read_recent_logs
+from ..core.resources import compute_hive_scaling_ladder, probe_hardware
 from ..core.spellcheck import check_text_spelling
 from ..editions import get_active_edition, list_editions
 from ..paths import APP_LOG_PATH
@@ -113,11 +114,25 @@ def build_system_routes(core: Any) -> list[Route]:
         res = await asyncio.to_thread(sc.prestage_sync, core.kpkg, [str(q) for q in queries[:6]])
         return JSONResponse({"ok": True, **res, "hot_pool": core.hot_pool.telemetry()})
 
+    async def scaling_ladder_ep(_request: Request):
+        hw = probe_hardware()
+        peer_rams: list[float] = []
+        if getattr(core, "mesh", None) is not None:
+            for p in core.mesh.list_peers():
+                if p.get("trust") == "trusted":
+                    nc = p.get("node_card") or {}
+                    ram = float(nc.get("ram_total_gb") or nc.get("ram_gb") or 0.0)
+                    if ram > 0:
+                        peer_rams.append(ram)
+        ladder = compute_hive_scaling_ladder(float(hw.get("ram_total_gb", 16.0)), rpc_peer_ram_gbs=peer_rams)
+        return JSONResponse({"hardware": hw, "scaling_ladder": ladder})
+
     return [
         Route("/api/spellcheck", spellcheck_ep, methods=["POST"]),
         Route("/api/system/logs", system_logs_ep, methods=["GET"]),
         Route("/api/system/memory-tier", memory_tier_status_ep, methods=["GET"]),
         Route("/api/system/memory-tier/prestage", memory_tier_prestage_ep, methods=["POST"]),
+        Route("/api/system/scaling-ladder", scaling_ladder_ep, methods=["GET"]),
         Route("/api/editions", editions_list_ep, methods=["GET"]),
         Route("/api/editions/activate", editions_activate_ep, methods=["POST"]),
         Route("/api/auth/keys", auth_keys_list_ep, methods=["GET"]),
