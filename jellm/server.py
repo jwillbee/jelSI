@@ -111,7 +111,8 @@ from .core.reasoning_router import (
 from .core.resources import probe_hardware, validate_hardware_limits
 from .core.runtime_setup import STARTER_MODEL, RuntimeSetupManager
 from .core.api_auth import ApiKeyStore, required_scope_for_request
-from .core.logging_utils import log_event
+from .core.logging_utils import close_jelsi_loggers, log_event
+from .core.memory_tier import DeterministicScout, SynapticHotPool
 from .editions import EditionManifest, get_active_edition
 from .core.self_coder import (
     JELSI_CAPABILITIES_FACT_SHEET,
@@ -580,6 +581,9 @@ class JeLLMApp:
         self.scheduler.ensure_worker_running()
         self.voice = LocalVoiceManager(runtime_dir=self.engine.runtime_dir)
         self.mcp = McpManager(self.config, self.web)
+        self.hot_pool = SynapticHotPool(budget_mb=self.get_active_edition().hot_pool_mb)
+        self.scout = DeterministicScout(self.hot_pool)
+        self.kpkg.attach_memory_tier(self.hot_pool)
         self._kpkg_train_lock = threading.Lock()
         self._kpkg_trained_path = KPKG_DIR / "training_synced.json"
         self._prewarm_cache_lock = threading.Lock()
@@ -680,6 +684,11 @@ class JeLLMApp:
         try:
             if getattr(self, "vibe", None) is not None:
                 self.vibe.stop_all_previews()
+        except Exception:
+            pass
+        try:
+            if getattr(self, "scout", None) is not None:
+                self.scout.shutdown()
         except Exception:
             pass
         try:
@@ -3054,6 +3063,16 @@ def create_starlette_app(jellm: JeLLMApp | None = None) -> Starlette:
                     "elapsed_sec": elapsed,
                 },
             )
+            try:
+                if getattr(core, "scout", None) is not None:
+                    core.scout.schedule_post_turn(
+                        core.kpkg,
+                        prompt=prompt,
+                        reply=str(asst_msg.get("content", "")) if isinstance(asst_msg, dict) else "",
+                        scout_graph=core.get_active_edition().scout_graph,
+                    )
+            except Exception:
+                pass
 
         return StreamingResponse(event_stream(), media_type="text/event-stream", headers={"Cache-Control": "no-cache"})
 

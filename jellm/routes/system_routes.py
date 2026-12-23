@@ -1,6 +1,7 @@
 """Modular System, Edition/Profile, Scoped API Key, Spellcheck & Log Diagnostic Routes for jelSI."""
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
 from starlette.requests import Request
@@ -79,9 +80,44 @@ def build_system_routes(core: Any) -> list[Route]:
             log_event("api_auth", "key_revoked", key_id=key_id)
         return JSONResponse({"revoked": ok, "key_id": key_id})
 
+    async def memory_tier_status_ep(_request: Request):
+        ed = core.get_active_edition()
+        hp = getattr(core, "hot_pool", None)
+        sc = getattr(core, "scout", None)
+        eng_status = core.engine.status() if getattr(core, "engine", None) else {}
+        return JSONResponse({
+            "edition_id": ed.edition_id,
+            "edition_hot_pool_mb": ed.hot_pool_mb,
+            "scout_graph": ed.scout_graph,
+            "hot_pool": hp.telemetry() if hp is not None else {},
+            "scout": sc.status() if sc is not None else {},
+            "moe_model_active": bool(
+                core.engine.detect_moe_model(str(eng_status.get("active_model") or ""))
+                if getattr(core, "engine", None)
+                else False
+            ),
+        })
+
+    async def memory_tier_prestage_ep(request: Request):
+        body = await request.json()
+        queries = body.get("queries") if isinstance(body.get("queries"), list) else []
+        state = str(body.get("state") or "").strip()
+        sc = getattr(core, "scout", None)
+        if sc is None:
+            return JSONResponse({"error": "Memory tier Scout is not initialized."}, status_code=503)
+        if state and not queries:
+            ed = core.get_active_edition()
+            queries = list(ed.scout_graph.get(state, [state]))
+        if not queries:
+            return JSONResponse({"error": "Provide 'queries' (list) or 'state' (str) to prestage."}, status_code=400)
+        res = await asyncio.to_thread(sc.prestage_sync, core.kpkg, [str(q) for q in queries[:6]])
+        return JSONResponse({"ok": True, **res, "hot_pool": core.hot_pool.telemetry()})
+
     return [
         Route("/api/spellcheck", spellcheck_ep, methods=["POST"]),
         Route("/api/system/logs", system_logs_ep, methods=["GET"]),
+        Route("/api/system/memory-tier", memory_tier_status_ep, methods=["GET"]),
+        Route("/api/system/memory-tier/prestage", memory_tier_prestage_ep, methods=["POST"]),
         Route("/api/editions", editions_list_ep, methods=["GET"]),
         Route("/api/editions/activate", editions_activate_ep, methods=["POST"]),
         Route("/api/auth/keys", auth_keys_list_ep, methods=["GET"]),

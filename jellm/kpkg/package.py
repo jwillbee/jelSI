@@ -1081,6 +1081,24 @@ class MountedKpkg:
                 break
         return out
 
+    def build_record_bloom(self) -> Any | None:
+        """Build a compact in-RAM IOCBloomFilter over all structured `records.value` entries."""
+        if not self.has_records or self._sqlite_path is None:
+            return None
+        from ..core.memory_tier import IOCBloomFilter
+
+        conn = self._get_ro_conn()
+        try:
+            rows = conn.execute("SELECT value FROM records").fetchall()
+        except sqlite3.OperationalError:
+            return None
+        if not rows:
+            return None
+        bf = IOCBloomFilter(expected_items=max(128, len(rows)), fp_rate=0.01)
+        for r in rows:
+            bf.add(str(r["value"] or ""))
+        return bf
+
     def close(self) -> None:
         with self._sqlite_lock:
             for c in self._sqlite_conns:

@@ -32,6 +32,8 @@ class EditionManifest:
     enabled_tool_groups: list[str] = field(default_factory=lambda: ["core", "web", "kpkg", "sandbox"])
     system_prompt_overlay: str = ""
     default_kpkg_feeds: list[dict[str, Any]] = field(default_factory=list)
+    scout_graph: dict[str, list[str]] = field(default_factory=dict)
+    hot_pool_mb: int = 256
     headless_friendly: bool = True
     is_builtin: bool = True
 
@@ -50,6 +52,11 @@ BUILTIN_EDITIONS: dict[str, EditionManifest] = {
         enabled_tabs=["chat", "studio", "kpkg", "collaborate", "settings"],
         enabled_tool_groups=["core", "web", "kpkg", "sandbox", "docs"],
         system_prompt_overlay="",
+        hot_pool_mb=256,
+        scout_graph={
+            "general": ["data_visualization", "kql_hunting"],
+            "data_visualization": ["report_export", "statistical_summary"],
+        },
     ),
     "soar": EditionManifest(
         edition_id="soar",
@@ -60,6 +67,14 @@ BUILTIN_EDITIONS: dict[str, EditionManifest] = {
         default_color_scheme="cyber_slate",
         enabled_tabs=["chat", "kpkg", "collaborate", "settings"],
         enabled_tool_groups=["core", "kpkg", "ioc_lookup", "case_analysis", "sandbox"],
+        hot_pool_mb=384,
+        scout_graph={
+            "alert_triage": ["ioc_enrichment", "kql_hunting", "mitre_mapping"],
+            "ioc_enrichment": ["kql_hunting", "mitre_mapping", "containment_playbook"],
+            "kql_hunting": ["mitre_mapping", "containment_playbook", "forensics"],
+            "mitre_mapping": ["containment_playbook", "incident_report"],
+            "containment_playbook": ["incident_report", "lessons_learned"],
+        },
         system_prompt_overlay=(
             "EDITION PROFILE (jelSI-SOAR): Operate as a senior SOC/IR analyst and threat-intelligence assistant. "
             "Always cite exact IOCs, MITRE ATT&CK technique IDs, TLP markings, and grounded .kpkg evidence. "
@@ -75,6 +90,12 @@ BUILTIN_EDITIONS: dict[str, EditionManifest] = {
         default_color_scheme="obsidian_indigo",
         enabled_tabs=["chat", "studio", "kpkg", "settings"],
         enabled_tool_groups=["core", "kpkg", "workspace", "preview", "sandbox"],
+        hot_pool_mb=320,
+        scout_graph={
+            "ui_spec": ["frontend_components", "css_design_system", "api_routes"],
+            "api_routes": ["auth_patterns", "docker_deploy", "unit_tests"],
+            "debug_error": ["syntax_validation", "rollback_checkpoints"],
+        },
         system_prompt_overlay=(
             "EDITION PROFILE (jelSI-Vibe): Operate as a principal full-stack product engineer. "
             "Write clean, modular, runnable application code with explicit file paths, zero placeholders, and built-in verification steps."
@@ -89,6 +110,11 @@ BUILTIN_EDITIONS: dict[str, EditionManifest] = {
         default_color_scheme="emerald_synaptic",
         enabled_tabs=["chat", "studio", "kpkg", "collaborate", "settings"],
         enabled_tool_groups=["core", "web", "kpkg", "sandbox", "docs", "citations"],
+        hot_pool_mb=384,
+        scout_graph={
+            "literature_query": ["methodology", "citation_verification", "data_analysis"],
+            "data_analysis": ["statistical_methods", "data_visualization", "peer_review"],
+        },
         system_prompt_overlay=(
             "EDITION PROFILE (jelSI-Research): Operate as a rigorous scientific and technical research collaborator. "
             "Distinguish verified primary-source evidence from hypotheses, preserve exact quantitative units, and cite sources explicitly."
@@ -124,6 +150,8 @@ def load_editions(custom_dir: Path = EDITIONS_DIR) -> dict[str, EditionManifest]
                     enabled_tool_groups=[str(g) for g in (raw.get("enabled_tool_groups") or ["core", "kpkg"]) if str(g).strip()],
                     system_prompt_overlay=str(raw.get("system_prompt_overlay") or ""),
                     default_kpkg_feeds=list(raw.get("default_kpkg_feeds") or []),
+                    scout_graph=dict(raw.get("scout_graph") or {}),
+                    hot_pool_mb=int(raw.get("hot_pool_mb", 256)),
                     headless_friendly=bool(raw.get("headless_friendly", True)),
                     is_builtin=False,
                 )

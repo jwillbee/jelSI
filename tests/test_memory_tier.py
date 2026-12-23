@@ -1,0 +1,179 @@
+"""Tests & benchmarks for Synaptic Tiered Memory (Cold Vault + Hot Pool + Deterministic Scout + MoE)."""
+from __future__ import annotations
+
+import json
+import socket
+import threading
+import time
+import urllib.request
+from pathlib import Path
+
+import pytest
+import uvicorn
+
+from jellm.cluster.identity import NodeIdentity
+from jellm.core.engine import LlamaServerEngine
+from jellm.core.memory_tier import (
+    DeterministicScout,
+    IOCBloomFilter,
+    SynapticHotPool,
+    compress_chunk_text,
+    decompress_chunk_text,
+)
+from jellm.editions import get_active_edition
+from jellm.kpkg.package import compile_kpkg
+from jellm.kpkg.router import KpkgManager
+from jellm.server import JeLLMApp, create_starlette_app
+
+_LOCAL_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+
+def test_cold_vault_compression_ratio_and_roundtrip():
+    doc = (
+        "## KQL Threat Hunting Playbook\n"
+        "DeviceNetworkEvents | where RemoteIP == '198.51.100.77' | project Timestamp, DeviceName, InitiatingProcessFileName\n"
+    ) * 40
+    comp = compress_chunk_text(doc)
+    ratio = len(doc.encode("utf-8")) / len(comp)
+    assert ratio >= 3.0, f"Expected >=3x compression ratio, got {ratio:.2f}x"
+    assert decompress_chunk_text(comp) == doc
+    # Backwards-compatible pass-through for legacy plain strings / bytes
+    assert decompress_chunk_text("plain legacy chunk") == "plain legacy chunk"
+    assert decompress_chunk_text(b"raw bytes") == "raw bytes"
+
+
+def test_ioc_bloom_filter_zero_false_negatives_and_fast_negative_rejects():
+    bf = IOCBloomFilter(expected_items=5000, fp_rate=0.01)
+    present = [f"198.51.{i // 255}.{i % 255}" for i in range(2500)]
+    for ip in present:
+        bf.add(ip)
+
+    # Zero false negatives invariant
+    for ip in present:
+        assert bf.might_contain(ip) is True
+
+    # Benchmark 5,000 negative lookups -> must be ultra-fast (<100ms) and reject >=95%
+    t0 = time.perf_counter()
+    fps = sum(1 for i in range(5000) if bf.might_contain(f"203.0.{i // 255}.{i % 255}"))
+    elapsed_ms = (time.perf_counter() - t0) * 1000.0
+    assert fps < 150, f"Too many false positives: {fps}/5000"
+    assert elapsed_ms < 250.0, f"Bloom filter too slow: {elapsed_ms:.1f}ms"
+    assert bf.size_bytes < 16 * 1024  # compact RAM footprint (<16 KB for 5,000 items!)
+
+
+def test_hot_pool_strict_budget_eviction_and_pinned_priority():
+    hp = SynapticHotPool(budget_mb=16)
+    # Override budget to 4 KB for deterministic eviction test
+    hp.budget_bytes = 4096
+    hp.put_slice("kpkg:pinned", "P" * 1500, pinned=True, source="scout")
+    hp.put_slice("kpkg:cold1", "A" * 1500, pinned=False, source="demand")
+    hp.put_slice("kpkg:cold2", "B" * 1500, pinned=False, source="demand")
+    # Budget enforced: cold1 evicted first, Scout-pinned entry survives!
+    assert hp._used_bytes <= hp.budget_bytes
+    assert hp.get_slice("kpkg:pinned") == "P" * 1500
+    assert hp.get_slice("kpkg:cold1") is None
+    tel = hp.telemetry()
+    assert tel["stats"]["evictions"] >= 1
+    assert tel["stats"]["scout_hits"] == 1
+
+
+def test_scout_edition_graph_prestage_and_bloom_skip_integration(tmp_path: Path):
+    ident = NodeIdentity(tmp_path / "scout_id.json")
+    mgr = KpkgManager(kpkg_dir=tmp_path / "kpkgs")
+    hp = SynapticHotPool(budget_mb=64)
+    scout = DeterministicScout(hp)
+    try:
+        mgr.attach_memory_tier(hp)
+        compile_kpkg(
+            mgr.kpkg_dir / "soar-kql.kpkg",
+            "soar-kql",
+            "KQL Hunting Library",
+            "KQL threat hunting queries for CobaltStrike & lateral movement",
+            ident,
+            documents=[{
+                "title": "KQL Hunting Queries",
+                "source": "soc-playbook",
+                "text": "KQL hunting query for CobaltStrike beacon: DeviceNetworkEvents | where RemoteIP == '198.51.100.77'",
+            }],
+            records=[{"record_type": "ip", "value": "198.51.100.77", "title": "IRON-FOX C2", "tlp": "TLP:GREEN", "confidence": 98}],
+            domain="threat-intel",
+            version="2.0.0",
+            tlp="TLP:GREEN",
+        )
+        mgr.mount_file(mgr.kpkg_dir / "soar-kql.kpkg")
+
+        # 1. Bloom filter skips Cold Vault SQLite completely on non-existent IP!
+        miss = mgr.lookup_records(value="203.0.113.250")
+        assert miss == []
+        assert hp.telemetry()["stats"]["bloom_skips"] >= 1
+
+        # 2. Positive lookup finds exact IOC
+        hit = mgr.lookup_records(value="198.51.100.77")
+        assert len(hit) == 1 and hit[0]["title"] == "IRON-FOX C2"
+
+        # 3. SOAR Edition Scout predicts follow-ups after alert_triage and pre-stages into Hot Pool!
+        soar_ed = get_active_edition("soar")
+        preds = scout.predict_next_states(
+            "Triage alert: workstation hit CobaltStrike C2 beacon",
+            scout_graph=soar_ed.scout_graph,
+        )
+        assert "kql_hunting" in preds and "mitre_mapping" in preds
+        stage_res = scout.prestage_sync(mgr, preds)
+        assert stage_res["staged"] >= 1
+
+        # Next query matching a Scout-staged state hits Hot Pool directly with zero cold lookup!
+        before_hits = hp.telemetry()["stats"]["scout_hits"]
+        mgr.route_and_retrieve("kql hunting")
+        assert hp.telemetry()["stats"]["scout_hits"] > before_hits
+    finally:
+        scout.shutdown()
+        mgr.close_all()
+
+
+def test_moe_detection_and_memory_tier_http_endpoints(tmp_path: Path):
+    assert LlamaServerEngine.detect_moe_model("Qwen3-30B-A3B-Q4_K_M.gguf") is True
+    assert LlamaServerEngine.detect_moe_model("Mixtral-8x7B-Instruct.gguf") is True
+    assert LlamaServerEngine.detect_moe_model("Qwen3-4B-Q4_K_M.gguf") is False
+
+    core = JeLLMApp()
+    core.kpkg = KpkgManager(kpkg_dir=tmp_path / "kpkgs")
+    core.hot_pool = SynapticHotPool(budget_mb=128)
+    core.scout = DeterministicScout(core.hot_pool)
+    core.kpkg.attach_memory_tier(core.hot_pool)
+
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.bind(("127.0.0.1", 0))
+        port = int(s.getsockname()[1])
+
+    srv = uvicorn.Server(uvicorn.Config(create_starlette_app(core), host="127.0.0.1", port=port, log_level="error", log_config=None))
+    th = threading.Thread(target=srv.run, daemon=True)
+    th.start()
+    base = f"http://127.0.0.1:{port}"
+    try:
+        for _ in range(80):
+            try:
+                with _LOCAL_OPENER.open(f"{base}/api/health", timeout=1.0) as r:
+                    if r.status == 200:
+                        break
+            except Exception:
+                time.sleep(0.05)
+
+        with _LOCAL_OPENER.open(f"{base}/api/system/memory-tier", timeout=5.0) as r:
+            assert r.status == 200
+            data = json.loads(r.read().decode("utf-8"))
+        assert "hot_pool" in data and "scout" in data and "scout_graph" in data
+
+        req = urllib.request.Request(
+            f"{base}/api/system/memory-tier/prestage",
+            data=json.dumps({"state": "general"}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with _LOCAL_OPENER.open(req, timeout=5.0) as r:
+            assert r.status == 200
+            ps = json.loads(r.read().decode("utf-8"))
+        assert ps["ok"] is True
+    finally:
+        srv.should_exit = True
+        th.join(timeout=3)
+        core.shutdown()

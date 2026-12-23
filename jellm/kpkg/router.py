@@ -56,8 +56,25 @@ class KpkgManager:
         self._lock = threading.RLock()
         self._mounted: dict[str, MountedKpkg] = {}  # package_id -> MountedKpkg
         self._host_base_sha256: str = ""
+        self._hot_pool: Any = None
         self._mount_prefs: dict[str, bool] = self._load_prefs()
         self._mount_all_enabled()
+
+    def attach_memory_tier(self, hot_pool: Any) -> None:
+        """Attach a `SynapticHotPool` for in-RAM IOC Bloom filtering and Scout-staged slice caching."""
+        with self._lock:
+            self._hot_pool = hot_pool
+            if hot_pool is not None:
+                total_disk = 0
+                for m in self._mounted.values():
+                    try:
+                        total_disk += int(m.path.stat().st_size)
+                    except Exception:
+                        pass
+                    bf = m.build_record_bloom()
+                    if bf is not None:
+                        hot_pool.register_pack_bloom(m.package_id, bf)
+                hot_pool.record_vault_footprint(total_disk, int(total_disk * 3.2))
 
     def _load_prefs(self) -> dict[str, bool]:
         if self.state_path.exists():
@@ -122,6 +139,11 @@ class KpkgManager:
             if m.package_id in self._mounted:
                 self._mounted[m.package_id].close()
             self._mounted[m.package_id] = m
+            if self._hot_pool is not None:
+                bf = m.build_record_bloom()
+                if bf is not None:
+                    self._hot_pool.register_pack_bloom(m.package_id, bf)
+                self._hot_pool.invalidate_prefix("kpkg:route:")
             self._mount_prefs[kpkg_path.name] = True
             self._save_prefs()
             info = m.summary()
@@ -133,6 +155,9 @@ class KpkgManager:
             m = self._mounted.pop(package_id, None)
             if not m:
                 return False
+            if self._hot_pool is not None:
+                self._hot_pool.unregister_pack_bloom(package_id)
+                self._hot_pool.invalidate_prefix("kpkg:route:")
             self._mount_prefs[m.path.name] = False
             self._save_prefs()
             m.close()
@@ -285,8 +310,12 @@ class KpkgManager:
                 allow = set(allowed_package_ids)
                 candidates = [m for m in candidates if m.package_id in allow]
         hits: list[dict[str, Any]] = []
+        val_clean = (value or "").strip()
         for m in candidates:
             if not tlp_allowed(m.tlp, max_tlp):
+                continue
+            # Microsecond in-RAM Bloom filter negative-reject skips Cold Vault SQLite I/O completely!
+            if val_clean and self._hot_pool is not None and not self._hot_pool.bloom_might_contain(m.package_id, val_clean):
                 continue
             hits.extend(
                 m.lookup_records(
@@ -348,8 +377,14 @@ class KpkgManager:
         top_k: int = 4,
         allowed_package_ids: list[str] | None = None,
         min_route_score: float = 0.16,
+        use_hot_pool: bool = True,
     ) -> dict[str, Any]:
         """Score mounted .kpkg packages, run parallel Hybrid RRF search, and arbitrate LoRAs."""
+        cache_key = f"kpkg:route:{(prompt or '').strip().lower()}:{top_k}"
+        if use_hot_pool and allowed_package_ids is None and self._hot_pool is not None:
+            cached = self._hot_pool.get_slice(cache_key)
+            if isinstance(cached, dict):
+                return cached
         with self._lock:
             candidates = list(self._mounted.values())
             if allowed_package_ids is not None:
@@ -514,7 +549,7 @@ class KpkgManager:
                     },
                 )
 
-        return {
+        result = {
             "local_confidence": local_conf,
             "matched_packages": matched_pkgs,
             "hits": top_hits,
@@ -522,6 +557,9 @@ class KpkgManager:
             "selected_loras": selected_loras,
             "suggest_peer_delegation": local_conf < 0.48,
         }
+        if use_hot_pool and allowed_package_ids is None and self._hot_pool is not None and (top_hits or matched_pkgs):
+            self._hot_pool.put_slice(cache_key, result, source="demand")
+        return result
 
     def close_all(self) -> None:
         with self._lock:

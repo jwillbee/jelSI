@@ -41,6 +41,7 @@ hiddenimports = [
     "jellm.core.doc_studio",
     "jellm.core.api_auth",
     "jellm.core.logging_utils",
+    "jellm.core.memory_tier",
     "jellm.core.vibe_workspace",
     "jellm.core.spellcheck",
     "jellm.editions",

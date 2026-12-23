@@ -927,6 +927,31 @@ class LlamaServerEngine:
         finally:
             self._prewarm_lock.release()
 
+    @staticmethod
+    def detect_moe_model(model_filename: str) -> bool:
+        """Detect Mixture-of-Experts GGUF models eligible for Hot-Pool/Cold-Vault expert caching."""
+        low = (model_filename or "").lower()
+        return any(tok in low for tok in ("a3b", "a22b", "mixtral", "8x7b", "8x22b", "moe", "deepseek-v2", "deepseek-v3", "qwen3-30b", "llama-4-scout", "gpt-oss"))
+
+    def hot_swap_lora_scales(self, adapter_scales: dict[int | str, float]) -> dict[str, Any]:
+        """Hot-flip pre-loaded LoRA adapter scales (0.0 .. 1.0) in <50ms via llama-server /lora-adapters."""
+        if not self.is_running():
+            return {"swapped": False, "reason": "engine_not_running"}
+        t0 = time.perf_counter()
+        items = [{"id": int(k) if str(k).isdigit() else 0, "scale": max(0.0, min(2.0, float(v)))} for k, v in adapter_scales.items()]
+        try:
+            req = urllib.request.Request(
+                f"http://127.0.0.1:{self._port}/lora-adapters",
+                data=json.dumps(items).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with _LOCAL_OPENER.open(req, timeout=4.0) as resp:
+                ok = resp.status == 200
+            return {"swapped": ok, "adapters": items, "elapsed_ms": round((time.perf_counter() - t0) * 1000, 1)}
+        except Exception as exc:
+            return {"swapped": False, "error": str(exc), "elapsed_ms": round((time.perf_counter() - t0) * 1000, 1)}
+
     def chat_completion(
         self,
         messages: list[dict[str, str]],
