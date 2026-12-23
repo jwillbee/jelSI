@@ -2548,6 +2548,19 @@ def create_starlette_app(jellm: JeLLMApp | None = None) -> Starlette:
                                 est_in_toks = sum(max(1, len(str(m.get("content", ""))) // 3) for m in run_msgs)
                                 goal_rec = int(getattr(prep["goal"], "recommended_max_tokens", 1024))
                                 max_tok = max(int(hw_cfg.get("max_tokens", 1024)), goal_rec)
+                                p_low_tok = prep["clean_prompt"].lower()
+                                # Prevent runaway 4,000-7,000 char essays on concise/bounded/sandbox-verified/kpkg-intent turns
+                                if sandbox_verified and not doc_output_suggestion:
+                                    max_tok = min(max_tok, 480)
+                                elif skill_pack_suggestion and not doc_output_suggestion:
+                                    max_tok = min(max_tok, 520)
+                                elif not doc_output_suggestion and re.search(
+                                    r"\b(in\s+\d+\s+(?:bullet|sentence|word|line|point)s?|give\s+\d+\s+(?:tips|ways|techniques|reasons)|briefly|concise(?:ly)?)\b",
+                                    p_low_tok,
+                                ):
+                                    max_tok = min(max_tok, 560)
+                                    if not deep_think:
+                                        effective_deep = False
                                 if effective_deep:
                                     max_tok = max(max_tok, int(route.get("suggested_max_tokens", 1400)))
                                     if is_qwen3:
@@ -2569,9 +2582,9 @@ def create_starlette_app(jellm: JeLLMApp | None = None) -> Starlette:
 
                             full_out = "".join(emitted_parts)
 
-                            # Stage 3A: System-wide Auto-Continuation when output cuts off mid-sentence / mid-table / mid-code (fast /no_think finish up to 60s)
+                            # Stage 3A: System-wide Auto-Continuation when output cuts off mid-sentence / mid-table / mid-code (concise finish up to 42s)
                             cg_ver = verify_draft_against_goal(prep["goal"], full_out, prep["web_sources"])
-                            if cg_ver.get("truncated") and not json_rf and (time.time() - t0) < 60.0:
+                            if cg_ver.get("truncated") and not json_rf and (time.time() - t0) < 42.0:
                                 try:
                                     _emit_status("continuing", f"Finishing response cleanly ({cg_ver.get('truncation_reason', 'cutoff')})...")
                                     _jellm_log().info("Auto-continuing truncated response (%s)", cg_ver.get("truncation_reason"))
@@ -2589,7 +2602,7 @@ def create_starlette_app(jellm: JeLLMApp | None = None) -> Starlette:
                                         cont_msgs,
                                         temperature=0.45,
                                         top_p=0.9,
-                                        max_tokens=min(960, max(320, ctx_lim_c // 4)),
+                                        max_tokens=min(360, max(200, ctx_lim_c // 6)),
                                         top_k=samp["top_k"],
                                         min_p=samp["min_p"],
                                         presence_penalty=0.0,

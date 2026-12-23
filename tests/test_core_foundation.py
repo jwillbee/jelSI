@@ -536,5 +536,20 @@ def test_indirect_attachment_injection_quarantine():
     assert "99.94%" in safe and "1,420" in safe
 
 
+def test_math_sandbox_excludes_code_sql_css_excel_false_positives():
+    from jellm.core.local_sandbox import needs_math_sandbox
+
+    # False positives that previously wasted 30-60s on unnecessary Python sandbox passes
+    assert needs_math_sandbox("Write a CSS Grid 3-column responsive card layout") is False
+    assert needs_math_sandbox("Write a SQL query using a CTE to calculate Month-over-Month revenue growth") is False
+    assert needs_math_sandbox("Write an Excel formula to calculate Compound Annual Growth Rate") is False
+    assert needs_math_sandbox("Explain what a Service Level Agreement (SLA) 99.9% uptime means") is False
+
+    # True positives that MUST still invoke the exact Offline Math Sandbox
+    assert needs_math_sandbox("Find the variance of [5, 10, 15, 20, 25]") is True
+    assert needs_math_sandbox("Calculate the remainder when 987654 is divided by 37") is True
+    assert needs_math_sandbox("What is the probability of drawing two aces from a deck of 52 cards?") is True
+
+
 
 

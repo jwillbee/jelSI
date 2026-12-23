@@ -252,8 +252,15 @@ def run_sandbox_with_repair(
 def needs_math_sandbox(prompt: str) -> bool:
     """Detect prompts where deterministic Python math/probability/combinatorics verification boosts accuracy."""
     p = (prompt or "").lower()
-    if re.search(r"\b(write a python|implement a? ?function|def\s+\w+|```python)\b", p):
+    # Exclude code/query/formula authoring & conceptual explanations (avoids wasteful 2-pass sandbox overhead!)
+    if re.search(
+        r"\b(write a (?:python|sql|kql|spl|excel|css|html|js|javascript|bash|regex|shell|powershell|formula|query)|"
+        r"implement a? ?function|def\s+\w+|```python|css\s+grid|card\s+layout|"
+        r"excel\s+formula|sql\s+query|kql\s+query|explain\s+(?:what|the\s+difference|how))\b",
+        p,
+    ):
         return False
+    has_digit = bool(re.search(r"\d", p))
     triggers = (
         r"\bprobability\b",
         r"\breduced fraction\b",
@@ -261,16 +268,19 @@ def needs_math_sandbox(prompt: str) -> bool:
         r"\bhow many\b.*\b(hours?|dollars?|megabytes?|mb|gb|ways|combinations|permutations|widgets?)\b",
         r"\btogether cost\b",
         r"\bpercent(age)?\b|\d+%",
-        r"\bcalculate\b",
         r"\bexact (integer|number|value|probability|sum|product)\b",
-        r"\bdice\b|\bcoin\b|\bcards?\b",
+        r"\bdice\b|\bcoin\b|\b(?:playing\s+cards?|deck\s+of\s+(?:52\s+)?cards?|draw(?:ing)?\s+(?:a\s+)?cards?)\b",
         r"\bcompound interest\b|\bmodulo\b|\bremainder\b|\bprime\b",
         r"\bstandard\s+deviation\b|\bvariance\b|\bmedian\s+of\b|\bmean\s+of\b|\baverage\s+of\b|\bfactorial\b|\bfibonacci\b",
         r"\b(?:new|final|updated|remaining)\s+(?:total|balance|reserve|count|amount|score|tonnage|duration|cost|price|free\s+space|ram|points?)\b",
         r"\bhow\s+many\b.{0,45}\b(?:remain|left|now|pending|total|needed|exist|in\s+total)\b",
         r"\b(?:rises|increases|drops|decreases)\b.{0,35}\bper\s+hour\b",
     )
-    return any(re.search(t, p) for t in triggers)
+    if any(re.search(t, p) for t in triggers):
+        return True
+    if has_digit and re.search(r"\bcalculate\b", p):
+        return True
+    return False
 
 
 def build_sandbox_code_prompt(
