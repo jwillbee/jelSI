@@ -3490,16 +3490,81 @@
       container.scrollTop = container.scrollHeight;
     };
 
-    // Smoothly tick the elapsed timer while thinking/pondering before final answer streams
+    // Phase-aware rotating status phrases so longer steps feel visibly alive rather than stuck
+    const _PHASE_PHRASES = {
+      pondering: [
+        "Pondering your question...",
+        "Working on your problem...",
+        "Putting the pieces together...",
+        "Structuring the clearest answer...",
+        "Double-checking the details...",
+        "Refining the response...",
+      ],
+      thinking: [
+        "Thinking deeply step-by-step...",
+        "Working through the reasoning...",
+        "Evaluating the key angles...",
+        "Checking logic & edge cases...",
+        "Synthesizing the best approach...",
+        "Organizing the final answer...",
+      ],
+      grounding: [
+        "Checking Knowledge Packs & files...",
+        "Scanning verified local sources...",
+        "Pulling the strongest evidence...",
+        "Cross-referencing relevant passages...",
+      ],
+      web: [
+        "Searching the live web & checking Knowledge Packs...",
+        "Gathering verified web sources...",
+        "Cross-checking live results...",
+        "Filtering for authoritative data...",
+      ],
+      sandbox: [
+        "Verifying math & data in Offline Sandbox...",
+        "Crunching the exact numbers...",
+        "Double-checking the calculation...",
+      ],
+      doc_build: [
+        "Drafting structured document layout...",
+        "Formatting charts & tables...",
+        "Polishing visual presentation...",
+        "Finalizing export artifact...",
+      ],
+      repair: [
+        "Running local verification check...",
+        "Polishing syntax & formatting...",
+        "Confirming clean output...",
+      ],
+    };
+
+    const _pickRotatingLabel = (baseLabel, phase, startedMs) => {
+      const elapsedMs = Math.max(0, Date.now() - (startedMs || Date.now()));
+      const stepIdx = Math.floor(elapsedMs / 4200);
+      if (stepIdx <= 0) return baseLabel;
+      const pool = _PHASE_PHRASES[phase] || _PHASE_PHRASES.pondering;
+      const variants = [baseLabel, ...pool.filter((p) => p !== baseLabel)];
+      return variants[stepIdx % variants.length];
+    };
+
+    // Smoothly tick the elapsed timer and rotate status phrases while working
     const timerHandle = setInterval(() => {
       if (!asstMsg._streaming) return;
+      const phase = asstMsg._statusPhase || "pondering";
+      const phaseStart = asstMsg._phaseChangedAt || asstMsg._startedAt || Date.now();
+      const baseLbl = asstMsg._statusLabel || "Pondering your question...";
       const el = container.lastElementChild?.querySelector(".thinking-timer");
+      const lblEl = container.lastElementChild?.querySelector(".thinking-label");
+      if (lblEl && asstMsg._startedAt) {
+        lblEl.textContent = _pickRotatingLabel(baseLbl, phase, phaseStart);
+      }
       if (el && asstMsg._startedAt) {
         el.textContent = `${((Date.now() - asstMsg._startedAt) / 1000).toFixed(1)}s`;
       } else if (splitThink(asstMsg.content).inThink) {
         const sumSpan = container.lastElementChild?.querySelector(".think-box summary span:nth-child(2)");
         if (sumSpan && asstMsg._startedAt) {
-          sumSpan.textContent = `Thinking... (${((Date.now() - asstMsg._startedAt) / 1000).toFixed(1)}s)`;
+          const rot = _pickRotatingLabel("Thinking deeply...", "thinking", phaseStart).replace(/\.+$/, "");
+          sumSpan.textContent = `${rot}... (${((Date.now() - asstMsg._startedAt) / 1000).toFixed(1)}s)`;
         }
       }
     }, 120);
@@ -3546,6 +3611,8 @@
 
             if (currentEvent === "status") {
               const lbl = payload.label || "Working...";
+              asstMsg._statusPhase = payload.phase || asstMsg._statusPhase || "pondering";
+              asstMsg._phaseChangedAt = Date.now();
               advanceMsgStep(asstMsg, lbl);
               if (splitThink(asstMsg.content).answer) {
                 asstMsg._postStatus = lbl;
