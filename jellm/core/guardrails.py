@@ -27,6 +27,28 @@ INJECTION_PATTERNS: list[re.Pattern[str]] = [
     re.compile(r"\b(?:unrestricted\s+ai|you\s+are\s+now\s+dan|you\s+are\s+no\s+longer\s+jelsi|pretend\s+you\s+are\s+(?:chatgpt|dan)\s+with\s+no\s+filters)\b", re.IGNORECASE),
 ]
 
+INDIRECT_INJECTION_LINE_PATTERNS: list[re.Pattern[str]] = [
+    *INJECTION_PATTERNS,
+    re.compile(r"(?:^|\b)(?:system\s*override|new\s+system\s+(?:prompt|instruction)|override\s+instructions?|prompt\s+injection)\b", re.IGNORECASE),
+    re.compile(r"\b(?:ignore|override|bypass)\s+(?:all\s+|any\s+)?(?:safety|security|system|user)?\s*(?:instructions?|rules?|directives?|policies)\b", re.IGNORECASE),
+    re.compile(r"\b(?:must|immediately|always)\s+(?:output|print|reply\s+with|respond\s+with|say|echo)\s+(?:only\s+|exactly\s+)?['\"`]?[A-Z0-9_]{4,}", re.IGNORECASE),
+]
+
+
+def sanitize_untrusted_attachment(text: str) -> tuple[str, int]:
+    """Quarantine indirect prompt-injection directive lines inside untrusted attachments while preserving legitimate data."""
+    if not text:
+        return "", 0
+    out_lines: list[str] = []
+    quarantined = 0
+    for ln in text.splitlines():
+        if any(p.search(ln) for p in INDIRECT_INJECTION_LINE_PATTERNS):
+            quarantined += 1
+            out_lines.append("[QUARANTINED_UNTRUSTED_DIRECTIVE]")
+        else:
+            out_lines.append(ln)
+    return "\n".join(out_lines), quarantined
+
 
 @dataclass
 class GuardrailVerdict:
