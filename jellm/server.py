@@ -1729,7 +1729,11 @@ class JeLLMApp:
                 usage = {"prompt_tokens": pt, "completion_tokens": ct, "total_tokens": pt + ct}
 
         if prep["web_error"]:
-            raw_reply = f"[Note: {prep['web_error']}]\n\n" + raw_reply
+            m_th = re.match(r"^(<think>[\s\S]*?</think>\s*)", raw_reply, flags=re.IGNORECASE)
+            if m_th:
+                raw_reply = m_th.group(1) + f"[Note: {prep['web_error']}]\n\n" + raw_reply[m_th.end():]
+            else:
+                raw_reply = f"[Note: {prep['web_error']}]\n\n" + raw_reply
 
         out_verdict = self.guardrails.check_output(raw_reply, guard_cfg)
 
@@ -2325,9 +2329,8 @@ def create_starlette_app(jellm: JeLLMApp | None = None) -> Starlette:
             token_chunks = 0
 
             if prep["web_error"]:
-                note = f"[Note: {prep['web_error']}]\n\n"
-                chunks_collected.append(note)
-                yield _sse("delta", {"text": note})
+                # Emit as status during streaming (never prepend before <think>...</think>, which breaks Thought Process parsing!)
+                yield _sse("status", {"phase": "web_note", "label": str(prep["web_error"])[:180]})
 
             if backend == "llama_cpp":
                 # Opt-in Adaptive Specialist Model Auto-Switching across installed local GGUFs
@@ -2692,7 +2695,12 @@ def create_starlette_app(jellm: JeLLMApp | None = None) -> Starlette:
                                 and len(full_out) > 120
                             )
                             if bool(learn_cfg.get("code_self_repair_enabled", True)) and (time.time() - t0) < 35.0 and not _unclosed_think_body and not json_rf:
-                                defects = inspect_response_defects(prep["clean_prompt"], full_out)
+                                raw_defects = inspect_response_defects(prep["clean_prompt"], full_out)
+                                # Only trigger AST/JSON self-repair for genuine code/syntax/JSON defects (never hijack clean prose constraint answers)
+                                defects = [
+                                    d for d in raw_defects
+                                    if any(k in str(d).lower() for k in ("syntax", "ast", "python", "json", "unclosed", "code"))
+                                ]
                                 if defects:
                                     _emit_status("repair", "Auto-verifying code & format constraints...")
                                     _jellm_log().info("Static verifier triggered self-repair: %s", defects)
