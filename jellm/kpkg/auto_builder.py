@@ -522,7 +522,13 @@ def read_kpkg_chapters(kpkg_path: Path) -> dict[str, Any]:
                 tmp_db.write_bytes(zf.read("knowledge/store.sqlite"))
                 conn = sqlite3.connect(str(tmp_db))
                 try:
-                    rows = conn.execute("SELECT title, source, content FROM chunks ORDER BY id ASC").fetchall()
+                    from ..core.memory_tier import decompress_chunk_text
+
+                    try:
+                        raw_rows = conn.execute("SELECT title, source, content, content_z FROM chunks ORDER BY id ASC").fetchall()
+                        rows = [(r[0], r[1], decompress_chunk_text(r[3]) if r[3] else r[2]) for r in raw_rows]
+                    except sqlite3.OperationalError:
+                        rows = conn.execute("SELECT title, source, content FROM chunks ORDER BY id ASC").fetchall()
                 finally:
                     conn.close()
             finally:

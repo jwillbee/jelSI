@@ -206,3 +206,110 @@ def test_hive_scaling_ladder_progression_minimal_to_frontier():
     t5 = compute_hive_scaling_ladder(16.0, rpc_peer_ram_gbs=[16.0] * 6)
     assert t5["active_tier"]["tier_id"] == "hive_frontier_128gb"
     assert "qwen3-235b-a22b-iq2_xxs" in t5["unlocked_moe_models"]
+
+
+def test_v130_cold_vault_kpkg_compressed_roundtrip_and_inspect(tmp_path: Path):
+    """Verify v1.3.0 Cold Vault .kpkg stores compressed content_z, searches via FTS5, and decompresses cleanly."""
+    import sqlite3
+    import zipfile
+    from jellm.kpkg.auto_builder import read_kpkg_chapters
+    from jellm.kpkg.package import MountedKpkg
+
+    ident = NodeIdentity(tmp_path / "vault_id.json")
+    pkg_path = tmp_path / "cold-vault-test.kpkg"
+    body = (
+        "Synaptic Cold Vault telemetry benchmark for CobaltStrike lateral movement analysis. "
+        "Indicators include 198.51.100.42 and PowerShell encoded commands. "
+    ) * 20
+
+    compile_kpkg(
+        pkg_path,
+        "cold-vault-test",
+        "Cold Vault Test Pack",
+        "Verifies compressed content_z + contentless FTS5 roundtrip",
+        ident,
+        documents=[{"title": "Incident Playbook", "source": "soc-v130", "text": body}],
+        domain="threat-intel",
+        version="2.0.0",
+    )
+
+    # Verify raw SQLite inside .kpkg stores compressed blob in content_z and empty string in content
+    with zipfile.ZipFile(pkg_path, "r") as zf:
+        tmp_db = tmp_path / "check_store.sqlite"
+        tmp_db.write_bytes(zf.read("knowledge/store.sqlite"))
+    conn = sqlite3.connect(str(tmp_db))
+    try:
+        rows = conn.execute("SELECT content, content_z FROM chunks").fetchall()
+        assert len(rows) >= 1
+        for plain_col, comp_col in rows:
+            assert plain_col == "", "Expected content column to be empty when content_z is populated"
+            assert isinstance(comp_col, (bytes, bytearray)) and len(comp_col) > 0
+    finally:
+        conn.close()
+
+    # Verify MountedKpkg hybrid RRF search transparently decompresses content_z
+    mounted = MountedKpkg(pkg_path)
+    try:
+        hits = mounted.search_hybrid_rrf("CobaltStrike lateral movement", top_k=3)
+        assert len(hits) >= 1
+        assert "198.51.100.42" in hits[0]["content"]
+    finally:
+        mounted.close()
+
+    # Verify read_kpkg_chapters transparently decompresses content_z
+    inspected = read_kpkg_chapters(pkg_path)
+    chapters = inspected.get("chapters", [])
+    assert len(chapters) >= 1
+    assert any("198.51.100.42" in str(ch.get("text", "")) for ch in chapters)
+
+
+def test_v130_background_kpkg_feed_auto_sync_in_scheduler(tmp_path: Path):
+    """Verify v1.3.0 KpkgFeedManager.sync_due_feeds() is invoked by LocalAutomationScheduler.check_due_once()."""
+    from jellm.core.scheduler import LocalAutomationScheduler
+    from jellm.kpkg.feeds import KpkgFeedManager
+
+    feeds = KpkgFeedManager(path=tmp_path / "feeds.json")
+    feeds.add_feed(name="Due Test Feed", source_type="url", url="http://127.0.0.1:1/nonexistent-feed.json", auto_update=True)
+
+    synced_calls: list[str] = []
+
+    def _fake_sync(feed_id: str, core):
+        synced_calls.append(feed_id)
+        return {"ok": True, "installed": 0}
+
+    feeds.sync_feed = _fake_sync  # type: ignore[method-assign]
+
+    class _DummyCore:
+        kpkg_feeds = feeds
+
+    sched = LocalAutomationScheduler(core=_DummyCore(), db_path=tmp_path / "sched.db")
+    res = sched.check_due_once()
+    assert len(synced_calls) == 1
+    assert isinstance(res, list)
+
+
+def test_v130_unified_versioning_and_ui_wiring():
+    """Verify v1.3.0 unified version across pyproject/package/installer and v1.3.0 UI controls wiring."""
+    import jellm
+
+    root = Path(__file__).resolve().parents[1]
+    assert jellm.__version__ == "1.3.0"
+    pyproject = (root / "pyproject.toml").read_text(encoding="utf-8")
+    assert 'version = "1.3.0"' in pyproject
+    iss = (root / "packaging" / "jellm_installer.iss").read_text(encoding="utf-8")
+    assert '#define MyAppVersion "1.3.0"' in iss
+
+    html = (root / "jellm" / "web" / "index.html").read_text(encoding="utf-8")
+    for elem_id in ("edition-select", "apikey-list", "memory-tier-summary", "kpkg-feeds-list", "mesh-groups-list"):
+        assert f'id="{elem_id}"' in html, f"Missing UI element #{elem_id} in index.html"
+
+    js = (root / "jellm" / "web" / "app.js").read_text(encoding="utf-8")
+    for endpoint in (
+        "/api/editions",
+        "/api/auth/keys",
+        "/api/kpkg/feeds",
+        "/api/cluster/groups",
+        "/api/system/memory-tier",
+        "/api/system/scaling-ladder",
+    ):
+        assert endpoint in js, f"Missing API wiring {endpoint} in app.js"

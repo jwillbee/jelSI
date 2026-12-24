@@ -711,6 +711,27 @@
                 <button type="button" id="btn-mesh-chat-send" class="btn btn-primary btn-sm">Send 🔐</button>
               </div>
             </div>
+
+            <!-- Named jelMesh Team Groups (TLP Ceiling + Auto Pack Sync) -->
+            <div class="card mt-12">
+              <div class="card-head">
+                <div>
+                  <h3 class="card-title">Named jelMesh Groups</h3>
+                  <p class="muted-sm">Group trusted peers by team or incident with a TLP ceiling and 1-click PQC `.kpkg` pack sync.</p>
+                </div>
+                <button type="button" id="btn-mesh-groups-refresh" class="btn btn-ghost btn-xs">Refresh</button>
+              </div>
+              <div class="row-gap mt-8">
+                <input type="text" id="mesh-group-name" placeholder="Group name (e.g. SOC IR Team, Research Lab)" style="flex:1;" />
+                <select id="mesh-group-tlp" style="width:140px;">
+                  <option value="TLP:CLEAR">TLP:CLEAR</option>
+                  <option value="TLP:GREEN" selected>TLP:GREEN</option>
+                  <option value="TLP:AMBER">TLP:AMBER</option>
+                </select>
+                <button type="button" id="btn-mesh-group-create" class="btn btn-primary btn-sm">Create Group</button>
+              </div>
+              <div id="mesh-groups-list" class="item-list mt-12"></div>
+            </div>
           </div>
         </div>
       </section>
@@ -956,6 +977,39 @@
                 </div>
                 <button type="button" id="btn-teach-save" class="btn btn-primary">Teach jelSI</button>
                 <div id="teach-stats" class="muted-xs mt-12"></div>
+              </div>
+
+              <!-- Subscribed Signed .kpkg Feeds (HTTPS or PQC jelMesh, Auto-Synced) -->
+              <div class="card">
+                <div class="card-head">
+                  <div>
+                    <h3 class="card-title">Subscribed Knowledge Feeds</h3>
+                    <p class="muted-sm">Auto-sync signed `.kpkg` threat-intel or domain packs from HTTPS URLs or trusted `jelMesh` peers.</p>
+                  </div>
+                  <button type="button" id="btn-kpkg-feeds-refresh" class="btn btn-ghost btn-xs">Refresh</button>
+                </div>
+                <div class="grid-2-tight mt-8">
+                  <div class="form-row">
+                    <label>Feed Name</label>
+                    <input type="text" id="feed-name" placeholder="e.g. SOC MISP IOC Feed" />
+                  </div>
+                  <div class="form-row">
+                    <label>Source Type</label>
+                    <select id="feed-source-type">
+                      <option value="url">HTTPS / LAN Feed URL</option>
+                      <option value="mesh_peer">Trusted jelMesh Peer</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="form-row">
+                  <label>Feed URL (or Peer Node ID:Package ID)</label>
+                  <input type="text" id="feed-target" placeholder="https://example.org/threat-feed.kpkg  or  node_id:package_id" />
+                </div>
+                <div class="row-gap">
+                  <input type="text" id="feed-pinned-pub" placeholder="Optional pinned Ed25519 publisher key (blocks feed poisoning)" style="flex:1;" />
+                  <button type="button" id="btn-kpkg-feed-add" class="btn btn-primary btn-sm">Subscribe</button>
+                </div>
+                <div id="kpkg-feeds-list" class="item-list mt-12"></div>
               </div>
             </div>
           </div>
@@ -1781,6 +1835,43 @@
                   <button type="button" id="btn-mcp-add" class="btn btn-secondary btn-sm">Add MCP Server</button>
                 </div>
                 <div id="mcp-servers-list" class="item-list mt-12"></div>
+              </div>
+
+              <!-- Platform Editions, Scoped API Keys & Synaptic Hive Scaling (v1.3) -->
+              <div class="card">
+                <div class="card-head">
+                  <div>
+                    <h3 class="card-title">Edition Profile, Scoped API Keys &amp; Hive Scaling</h3>
+                    <p class="muted-sm">Switch editions (`core`, `soar`, `vibe`, `research`), manage Bearer keys for headless integrations, and inspect Synaptic Memory Tier &amp; `jelMesh` Hive capacity.</p>
+                  </div>
+                  <button type="button" id="btn-platform-refresh" class="btn btn-ghost btn-xs">Refresh</button>
+                </div>
+
+                <div class="row-gap mt-8">
+                  <label style="min-width:110px;">Active Edition</label>
+                  <select id="edition-select" style="flex:1;"></select>
+                  <button type="button" id="btn-edition-apply" class="btn btn-primary btn-sm">Apply Edition</button>
+                </div>
+
+                <div class="mt-12" style="padding-top:10px;border-top:1px solid var(--border);">
+                  <div class="row-gap">
+                    <input type="text" id="apikey-name" placeholder="API Key name (e.g. jelSOAR Integration)" style="flex:1;" />
+                    <select id="apikey-scope" style="width:165px;">
+                      <option value="chat,kpkg:read">Chat + KPKG Read</option>
+                      <option value="chat,kpkg:read,kpkg:write">Chat + KPKG Full</option>
+                      <option value="studio">Studio / Vibe</option>
+                      <option value="mesh">jelMesh</option>
+                      <option value="admin">Admin (All Scopes)</option>
+                    </select>
+                    <button type="button" id="btn-apikey-create" class="btn btn-secondary btn-sm">Create Key</button>
+                  </div>
+                  <div id="apikey-new-banner" class="hidden muted-xs mt-8" style="padding:8px 10px;border:1px solid var(--accent);border-radius:8px;word-break:break-all;"></div>
+                  <div id="apikey-list" class="item-list mt-8"></div>
+                </div>
+
+                <div class="mt-12" style="padding-top:10px;border-top:1px solid var(--border);">
+                  <div id="memory-tier-summary" class="muted-xs">Loading Synaptic Memory Tier &amp; Hive Scaling Ladder...</div>
+                </div>
               </div>
             </div>
           </div>

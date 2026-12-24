@@ -491,7 +491,8 @@ def _build_knowledge_sqlite_and_vectors(
                 id INTEGER PRIMARY KEY,
                 title TEXT NOT NULL,
                 source TEXT NOT NULL,
-                content TEXT NOT NULL,
+                content TEXT NOT NULL DEFAULT '',
+                content_z BLOB,
                 section TEXT NOT NULL DEFAULT '',
                 chunk_type TEXT NOT NULL DEFAULT 'reference',
                 symbols TEXT NOT NULL DEFAULT '',
@@ -502,8 +503,7 @@ def _build_knowledge_sqlite_and_vectors(
                 section,
                 content,
                 symbols,
-                content='chunks',
-                content_rowid='id',
+                content='',
                 tokenize='porter unicode61'
             );
             CREATE TABLE records (
@@ -528,11 +528,20 @@ def _build_knowledge_sqlite_and_vectors(
             """
         )
         if chunks_rows:
+            from ..core.memory_tier import compress_chunk_text
+
+            compressed_rows = [
+                (cid, title, src, "", compress_chunk_text(content), sec, ctype, syms, ver_at)
+                for (cid, title, src, content, sec, ctype, syms, ver_at) in chunks_rows
+            ]
             conn.executemany(
-                "INSERT INTO chunks (id, title, source, content, section, chunk_type, symbols, verified_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                chunks_rows,
+                "INSERT INTO chunks (id, title, source, content, content_z, section, chunk_type, symbols, verified_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                compressed_rows,
             )
-            conn.execute("INSERT INTO chunks_fts(chunks_fts) VALUES('rebuild')")
+            conn.executemany(
+                "INSERT INTO chunks_fts (rowid, title, section, content, symbols) VALUES (?, ?, ?, ?, ?)",
+                [(cid, title, sec, content, syms) for (cid, title, _src, content, sec, _ct, syms, _va) in chunks_rows],
+            )
         if record_rows:
             conn.executemany(
                 "INSERT INTO records (record_type, value, value_norm, title, description, tlp, confidence, severity, tags_json, attrs_json, first_seen, last_seen, source) "
@@ -980,10 +989,18 @@ class MountedKpkg:
         rrf_scores.sort(reverse=True)
         picked = rrf_scores[:top_k]
 
+        from ..core.memory_tier import decompress_chunk_text
+
         out: list[dict[str, Any]] = []
         for score, cid in picked:
-            row = conn.execute("SELECT id, title, source, content FROM chunks WHERE id = ?", (cid,)).fetchone()
+            try:
+                row = conn.execute("SELECT id, title, source, content, content_z FROM chunks WHERE id = ?", (cid,)).fetchone()
+                has_z = True
+            except sqlite3.OperationalError:
+                row = conn.execute("SELECT id, title, source, content FROM chunks WHERE id = ?", (cid,)).fetchone()
+                has_z = False
             if row:
+                txt_val = decompress_chunk_text(row["content_z"]) if (has_z and row["content_z"]) else row["content"]
                 out.append(
                     {
                         "package_id": self.package_id,
@@ -991,7 +1008,7 @@ class MountedKpkg:
                         "chunk_id": row["id"],
                         "doc_title": f"[{self.name}] {row['title']}",
                         "source": f"{self.content_uri}#{row['id']}",
-                        "content": row["content"],
+                        "content": txt_val,
                         "rrf_score": round(score, 5),
                         "vec_sim": round(vec_sims.get(cid, 0.0), 4),
                         "bm25_hit": cid in bm25_ranks,

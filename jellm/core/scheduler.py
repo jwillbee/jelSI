@@ -313,6 +313,12 @@ class LocalAutomationScheduler:
                     executed.append(self.run_now(auto["id"]))
                 except Exception:
                     pass
+        # Also auto-sync any due signed .kpkg threat/knowledge feeds (HTTPS or PQC jelMesh)
+        try:
+            if self.core is not None and getattr(self.core, "kpkg_feeds", None) is not None:
+                self.core.kpkg_feeds.sync_due_feeds(self.core)
+        except Exception:
+            pass
         return executed
 
     def _loop(self) -> None:

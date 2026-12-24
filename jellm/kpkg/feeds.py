@@ -186,3 +186,34 @@ class KpkgFeedManager:
         if not fname.lower().endswith(".kpkg"):
             fname += ".kpkg"
         return self.verify_and_install_feed_bytes(core, feed_id, fname, raw_bytes)
+
+    def sync_due_feeds(self, core: Any, now_dt: datetime | None = None) -> dict[str, Any]:
+        """Auto-sync all enabled feeds whose `sync_interval_minutes` has elapsed (safe for background scheduler)."""
+        now = now_dt or datetime.now(timezone.utc)
+        due_ids: list[str] = []
+        with self._lock:
+            for fid, rec in self._feeds.items():
+                if not rec.get("enabled", True):
+                    continue
+                interval_m = max(5, int(rec.get("sync_interval_minutes", 60) or 60))
+                last_s = str(rec.get("last_checked_at") or "").strip()
+                if not last_s:
+                    due_ids.append(fid)
+                    continue
+                try:
+                    last_dt = datetime.fromisoformat(last_s.replace("Z", "+00:00"))
+                    if (now - last_dt).total_seconds() >= interval_m * 60:
+                        due_ids.append(fid)
+                except Exception:
+                    due_ids.append(fid)
+
+        synced: list[str] = []
+        errors: list[str] = []
+        for fid in due_ids:
+            try:
+                res = self.sync_feed(core, fid)
+                if res.get("updated"):
+                    synced.append(fid)
+            except Exception as exc:
+                errors.append(f"{fid}: {exc}")
+        return {"checked": len(due_ids), "updated": synced, "errors": errors}

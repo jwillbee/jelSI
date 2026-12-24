@@ -783,7 +783,11 @@ def main() -> int:
         iscc = find_inno_setup()
         if iscc:
             print(f"[wizard] Building Windows Setup Wizard via {iscc}...", flush=True)
-            subprocess.run([str(iscc), str(ROOT / "packaging" / "jellm_installer.iss")], cwd=str(ROOT), check=True)
+            subprocess.run(
+                [str(iscc), f"/DMyAppVersion={version}", str(ROOT / "packaging" / "jellm_installer.iss")],
+                cwd=str(ROOT),
+                check=True,
+            )
             setup_exe = release_dir / f"jelSI-{version}-windows-{arch}-Setup.exe"
             if setup_exe.exists():
                 artifacts.append(

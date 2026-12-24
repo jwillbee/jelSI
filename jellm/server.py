@@ -752,11 +752,18 @@ class JeLLMApp:
                         tmp_db.write_bytes(zf.read("knowledge/store.sqlite"))
                         conn = sqlite3.connect(str(tmp_db))
                         try:
+                            from jellm.core.memory_tier import decompress_chunk_text
                             cols = {r[1] for r in conn.execute("PRAGMA table_info(chunks)").fetchall()}
                             title_col = "title" if "title" in cols else ("doc_title" if "doc_title" in cols else "''")
-                            rows = conn.execute(
-                                f"SELECT {title_col}, content FROM chunks ORDER BY id ASC LIMIT 250"
-                            ).fetchall()
+                            if "content_z" in cols:
+                                raw_rows = conn.execute(
+                                    f"SELECT {title_col}, content, content_z FROM chunks ORDER BY id ASC LIMIT 250"
+                                ).fetchall()
+                                rows = [(r[0], decompress_chunk_text(r[2]) if r[2] else r[1]) for r in raw_rows]
+                            else:
+                                rows = conn.execute(
+                                    f"SELECT {title_col}, content FROM chunks ORDER BY id ASC LIMIT 250"
+                                ).fetchall()
                         finally:
                             conn.close()
                     finally:

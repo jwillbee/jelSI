@@ -1,6 +1,8 @@
 ; Inno Setup 6 Script for jelSI (jel Synaptic Intelligence) Windows Setup Wizard
 #define MyAppName "jelSI"
-#define MyAppVersion "1.0.0"
+#ifndef MyAppVersion
+#define MyAppVersion "1.3.0"
+#endif
 #define MyAppPublisher "jelSI"
 #define MyAppExeName "jelSI.exe"
 

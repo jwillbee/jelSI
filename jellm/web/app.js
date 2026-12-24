@@ -6255,9 +6255,270 @@
     $$(".cmdk-item").forEach((el, idx) => el.classList.toggle("active", idx === state.cmdkIndex));
   }
 
+  /* ==================== v1.3 EDITION, API KEYS, FEEDS, GROUPS & HIVE SCALING ==================== */
+  async function loadEditionUI() {
+    try {
+      const data = await api("/api/editions");
+      const active = data.active_edition || {};
+      const editions = data.editions || [];
+      if (active.display_name) {
+        const brandNameEl = $(".brand-name");
+        const brandTagEl = $(".brand-tag");
+        if (brandNameEl && active.edition_id && active.edition_id !== "core") {
+          brandNameEl.textContent = active.display_name;
+        }
+        if (brandTagEl && active.subtitle) {
+          brandTagEl.textContent = active.subtitle;
+        }
+        document.title = `${active.display_name} — ${active.subtitle || "jel Synaptic Intelligence"}`;
+      }
+      if (Array.isArray(active.enabled_tabs) && active.enabled_tabs.length) {
+        const mapped = new Set(active.enabled_tabs.map((t) => (t === "kpkg" ? "knowledge" : t)));
+        mapped.add("chat");
+        mapped.add("settings");
+        $$(".nav-btn[data-tab]").forEach((btn) => {
+          const tab = btn.dataset.tab;
+          if (tab && tab !== "models" && tab !== "share" && tab !== "dev-studio") {
+            btn.classList.toggle("hidden", !mapped.has(tab));
+          }
+        });
+      }
+      const sel = $("#edition-select");
+      if (sel) {
+        sel.innerHTML = editions
+          .map((e) => `<option value="${esc(e.edition_id)}" ${e.edition_id === active.edition_id ? "selected" : ""}>${esc(e.display_name)} — ${esc(e.subtitle)}</option>`)
+          .join("");
+      }
+    } catch (_) {}
+  }
+
+  async function loadApiKeysUI() {
+    const listEl = $("#apikey-list");
+    if (!listEl) return;
+    try {
+      const data = await api("/api/auth/keys");
+      const keys = data.keys || [];
+      if (!keys.length) {
+        listEl.innerHTML = `<div class="muted-xs">No API keys created yet. Local desktop UI works without keys unless loopback auth is enabled.</div>`;
+        return;
+      }
+      listEl.innerHTML = keys
+        .map(
+          (k) => `
+          <div class="list-item" style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+            <div>
+              <strong>${esc(k.name)}</strong> <span class="muted-xs">(${esc((k.scopes || []).join(", "))})</span>
+              <div class="muted-xs">ID: ${esc(k.key_id)} · Prefix: ${esc(k.prefix || "")}</div>
+            </div>
+            <button type="button" class="btn btn-ghost btn-xs" data-revoke-key="${esc(k.key_id)}">Revoke</button>
+          </div>`
+        )
+        .join("");
+      listEl.querySelectorAll("[data-revoke-key]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          await api(`/api/auth/keys/${encodeURIComponent(btn.dataset.revokeKey)}`, { method: "DELETE" });
+          loadApiKeysUI();
+        });
+      });
+    } catch (_) {}
+  }
+
+  async function loadMemoryTierAndScalingUI() {
+    const el = $("#memory-tier-summary");
+    if (!el) return;
+    try {
+      const [mt, sl] = await Promise.all([api("/api/system/memory-tier"), api("/api/system/scaling-ladder")]);
+      const hp = mt.hot_pool || {};
+      const sc = mt.scout || {};
+      const lad = sl.scaling_ladder || {};
+      const tier = lad.active_tier || {};
+      el.innerHTML = `
+        <div><strong>Synaptic Hot Pool:</strong> ${esc(String(hp.hot_pool_used_kb ?? 0))} KB / ${esc(String(hp.hot_pool_budget_mb ?? 256))} MB ·
+          <strong>Bloom Filters:</strong> ${esc(String(hp.bloom_filters_count ?? 0))} (${esc(String(hp.bloom_ram_kb ?? 0))} KB) ·
+          <strong>Scout Runs:</strong> ${esc(String(sc.total_runs ?? 0))} (${esc(String(sc.last_run_ms ?? 0))} ms) ·
+          <strong>Compressor:</strong> ${esc(hp.compressor || "zlib-9")}</div>
+        <div class="mt-4"><strong>Active Scaling Tier:</strong> ${esc(tier.label || "Standard")} ·
+          <strong>Effective Hive RAM:</strong> ${esc(String(lad.effective_hive_ram_gb ?? 0))} GB (${esc(String(lad.rpc_peer_count ?? 0))} RPC peers)</div>
+        ${lad.next_tier_hint ? `<div class="mt-4">${esc(lad.next_tier_hint)}</div>` : ""}
+      `;
+    } catch (_) {}
+  }
+
+  async function loadKpkgFeedsUI() {
+    const listEl = $("#kpkg-feeds-list");
+    if (!listEl) return;
+    try {
+      const data = await api("/api/kpkg/feeds");
+      const feeds = data.feeds || [];
+      if (!feeds.length) {
+        listEl.innerHTML = `<div class="muted-xs">No subscribed feeds yet. Subscribe to a signed HTTPS or jelMesh `.kpkg` feed for automatic updates.</div>`;
+        return;
+      }
+      listEl.innerHTML = feeds
+        .map(
+          (f) => `
+          <div class="list-item" style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+            <div>
+              <strong>${esc(f.name)}</strong> <span class="muted-xs">[${esc(f.source_type)}]</span>
+              <div class="muted-xs">${esc(f.url || `${f.peer_node_id}:${f.package_id}`)} · Status: ${esc(f.last_status || "never synced")} ${f.installed_version ? `· v${esc(f.installed_version)}` : ""}</div>
+            </div>
+            <div class="row-gap">
+              <button type="button" class="btn btn-secondary btn-xs" data-sync-feed="${esc(f.feed_id)}">Sync</button>
+              <button type="button" class="btn btn-ghost btn-xs" data-del-feed="${esc(f.feed_id)}">Remove</button>
+            </div>
+          </div>`
+        )
+        .join("");
+      listEl.querySelectorAll("[data-sync-feed]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          btn.disabled = true;
+          try {
+            const res = await api(`/api/kpkg/feeds/${encodeURIComponent(btn.dataset.syncFeed)}/sync`, { method: "POST", body: JSON.stringify({}) });
+            showToast(res.updated ? `Feed updated to v${res.version}` : "Feed is already up to date", "ok");
+            loadKpkgFeedsUI();
+            loadKpkgs();
+          } catch (err) {
+            showToast(`Feed sync failed: ${err.message}`, "err");
+          } finally {
+            btn.disabled = false;
+          }
+        });
+      });
+      listEl.querySelectorAll("[data-del-feed]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          await api(`/api/kpkg/feeds/${encodeURIComponent(btn.dataset.delFeed)}`, { method: "DELETE" });
+          loadKpkgFeedsUI();
+        });
+      });
+    } catch (_) {}
+  }
+
+  async function loadMeshGroupsUI() {
+    const listEl = $("#mesh-groups-list");
+    if (!listEl) return;
+    try {
+      const data = await api("/api/cluster/groups");
+      const groups = data.groups || [];
+      if (!groups.length) {
+        listEl.innerHTML = `<div class="muted-xs">No named mesh groups yet. Create one to auto-sync TLP-permitted packs across a team.</div>`;
+        return;
+      }
+      listEl.innerHTML = groups
+        .map(
+          (g) => `
+          <div class="list-item" style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+            <div>
+              <strong>${esc(g.name)}</strong> <span class="muted-xs">(${esc(g.max_tlp)} · ${(g.member_node_ids || []).length} members)</span>
+            </div>
+            <div class="row-gap">
+              <button type="button" class="btn btn-secondary btn-xs" data-sync-group="${esc(g.group_id)}">Sync Packs</button>
+              <button type="button" class="btn btn-ghost btn-xs" data-del-group="${esc(g.group_id)}">Delete</button>
+            </div>
+          </div>`
+        )
+        .join("");
+      listEl.querySelectorAll("[data-sync-group]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          btn.disabled = true;
+          try {
+            const res = await api(`/api/cluster/groups/${encodeURIComponent(btn.dataset.syncGroup)}/sync-kpkgs`, { method: "POST", body: JSON.stringify({}) });
+            showToast(`Synced ${(res.synced || []).length} pack(s), skipped ${(res.skipped || []).length}`, "ok");
+            loadKpkgs();
+          } catch (err) {
+            showToast(`Group sync failed: ${err.message}`, "err");
+          } finally {
+            btn.disabled = false;
+          }
+        });
+      });
+      listEl.querySelectorAll("[data-del-group]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          await api(`/api/cluster/groups/${encodeURIComponent(btn.dataset.delGroup)}`, { method: "DELETE" });
+          loadMeshGroupsUI();
+        });
+      });
+    } catch (_) {}
+  }
+
+  function bindV13PlatformEvents() {
+    $("#btn-platform-refresh")?.addEventListener("click", () => {
+      loadEditionUI();
+      loadApiKeysUI();
+      loadMemoryTierAndScalingUI();
+    });
+    $("#btn-edition-apply")?.addEventListener("click", async () => {
+      const eid = $("#edition-select")?.value;
+      if (!eid) return;
+      try {
+        await api("/api/editions/activate", { method: "POST", body: JSON.stringify({ edition_id: eid }) });
+        await loadEditionUI();
+        await loadMemoryTierAndScalingUI();
+        showToast(`Activated edition: ${eid}`, "ok");
+      } catch (err) {
+        showToast(`Edition switch failed: ${err.message}`, "err");
+      }
+    });
+    $("#btn-apikey-create")?.addEventListener("click", async () => {
+      const name = ($("#apikey-name")?.value || "").trim() || "Integration Key";
+      const scopes = ($("#apikey-scope")?.value || "chat,kpkg:read").split(",").map((s) => s.trim()).filter(Boolean);
+      try {
+        const res = await api("/api/auth/keys", { method: "POST", body: JSON.stringify({ name, scopes }) });
+        const ban = $("#apikey-new-banner");
+        if (ban && res.token) {
+          ban.textContent = `Save this key now (shown once): ${res.token}`;
+          ban.classList.remove("hidden");
+        }
+        if ($("#apikey-name")) $("#apikey-name").value = "";
+        loadApiKeysUI();
+      } catch (err) {
+        showToast(`Create key failed: ${err.message}`, "err");
+      }
+    });
+    $("#btn-kpkg-feeds-refresh")?.addEventListener("click", loadKpkgFeedsUI);
+    $("#btn-kpkg-feed-add")?.addEventListener("click", async () => {
+      const name = ($("#feed-name")?.value || "").trim();
+      const source_type = $("#feed-source-type")?.value || "url";
+      const target = ($("#feed-target")?.value || "").trim();
+      const pinned = ($("#feed-pinned-pub")?.value || "").trim();
+      if (!name || !target) return showToast("Enter a feed name and URL (or peer_id:package_id).", "err");
+      const payload = { name, source_type, expected_author_pubkey_b64: pinned };
+      if (source_type === "mesh_peer") {
+        const parts = target.split(":");
+        payload.peer_node_id = (parts[0] || "").trim();
+        payload.package_id = (parts[1] || "").trim();
+      } else {
+        payload.url = target;
+      }
+      try {
+        await api("/api/kpkg/feeds", { method: "POST", body: JSON.stringify(payload) });
+        if ($("#feed-name")) $("#feed-name").value = "";
+        if ($("#feed-target")) $("#feed-target").value = "";
+        loadKpkgFeedsUI();
+        showToast("Subscribed to Knowledge Feed", "ok");
+      } catch (err) {
+        showToast(`Feed subscribe failed: ${err.message}`, "err");
+      }
+    });
+    $("#btn-mesh-groups-refresh")?.addEventListener("click", loadMeshGroupsUI);
+    $("#btn-mesh-group-create")?.addEventListener("click", async () => {
+      const name = ($("#mesh-group-name")?.value || "").trim();
+      const max_tlp = $("#mesh-group-tlp")?.value || "TLP:GREEN";
+      if (!name) return showToast("Enter a group name.", "err");
+      try {
+        await api("/api/cluster/groups", { method: "POST", body: JSON.stringify({ name, max_tlp }) });
+        if ($("#mesh-group-name")) $("#mesh-group-name").value = "";
+        loadMeshGroupsUI();
+        showToast(`Created group: ${name}`, "ok");
+      } catch (err) {
+        showToast(`Create group failed: ${err.message}`, "err");
+      }
+    });
+  }
+
   /* ==================== BOOTSTRAP ==================== */
   async function init() {
     bindAllEvents();
+    bindV13PlatformEvents();
     try {
       state.config = await api("/api/config");
       applyTheme(state.config.app?.theme || "dark");
@@ -6280,6 +6541,11 @@
       loadLocalSkills(),
       loadAutomations(),
       loadVoiceStatus(),
+      loadEditionUI(),
+      loadApiKeysUI(),
+      loadMemoryTierAndScalingUI(),
+      loadKpkgFeedsUI(),
+      loadMeshGroupsUI(),
     ]);
 
     setInterval(loadHealth, 12000);
