@@ -1,0 +1,341 @@
+"""Production-Grade Chaos, Stateful-Transition, SSE-Contract & UI-Integrity Test Suite.
+
+Designed to catch the real-world failure modes that isolated happy-path unit tests miss:
+  1. Stateful model / LoRA / draft transitions across BOTH /api/models/activate and /api/config
+  2. Real /api/chat/stream SSE fault-injection (crashed engine, DATA_UNAVAILABLE, hallucinated tables, leaked tags)
+  3. Document Studio negative & multi-series accuracy contracts (zero silent demo-chart substitution)
+  4. UI JS syntax (node --check) & DOM/API contract verification
+"""
+from __future__ import annotations
+
+import json
+import shutil
+import socket
+import subprocess
+import threading
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+import pytest
+import uvicorn
+
+from jellm.config import ConfigStore
+from jellm.core.memory_tier import DeterministicScout, SynapticHotPool
+from jellm.kpkg.router import KpkgManager
+from jellm.ml.continual import ContinualLearner
+from jellm.ml.eval_bench import EvalBenchStore
+from jellm.ml.grounding import GroundingStore
+from jellm.server import ConversationStore, JeLLMApp, create_starlette_app
+
+_LOCAL_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+
+def _start_live_server(tmp_path: Path):
+    core = JeLLMApp()
+    core.config = ConfigStore(path=tmp_path / "config.json")
+    core.conversations = ConversationStore(db_path=tmp_path / "conversations.db")
+    core.grounding = GroundingStore(db_path=tmp_path / "grounding.db")
+    core.continual = ContinualLearner(db_path=tmp_path / "continual.db")
+    core.eval_bench = EvalBenchStore(db_path=tmp_path / "eval.db")
+    core.kpkg = KpkgManager(kpkg_dir=tmp_path / "kpkgs")
+    core.hot_pool = SynapticHotPool(budget_mb=64)
+    core.scout = DeterministicScout(core.hot_pool)
+    core.kpkg.attach_memory_tier(core.hot_pool)
+    core.exports_dir = tmp_path / "exports"
+    core.exports_dir.mkdir(parents=True, exist_ok=True)
+    # Default offline so tests are deterministic and never leak to live internet
+    core.config.update({
+        "internet": {"enabled": False, "auto_search": False},
+        "model": {
+            "active_backend": "llama_cpp",
+            "active_gguf": "Qwen3-4B-Q4_K_M.gguf",
+            "active_lora": "qwen3_4b_grounded.gguf",
+        },
+    })
+
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.bind(("127.0.0.1", 0))
+        port = int(s.getsockname()[1])
+
+    srv = uvicorn.Server(uvicorn.Config(create_starlette_app(core), host="127.0.0.1", port=port, log_level="error", log_config=None))
+    th = threading.Thread(target=srv.run, daemon=True)
+    th.start()
+    base = f"http://127.0.0.1:{port}"
+    for _ in range(80):
+        try:
+            with _LOCAL_OPENER.open(f"{base}/api/health", timeout=1.0) as r:
+                if r.status == 200:
+                    break
+        except Exception:
+            time.sleep(0.05)
+    return core, srv, th, base
+
+
+def _http_json(method: str, url: str, body: dict | None = None) -> tuple[int, dict]:
+    data = json.dumps(body).encode("utf-8") if body is not None else None
+    headers = {"Content-Type": "application/json"} if body is not None else {}
+    req = urllib.request.Request(url, data=data, headers=headers, method=method)
+    try:
+        with _LOCAL_OPENER.open(req, timeout=30.0) as r:
+            return r.status, json.loads(r.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        raw = exc.read().decode("utf-8", errors="replace")
+        try:
+            return exc.code, json.loads(raw)
+        except Exception:
+            return exc.code, {"raw": raw}
+
+
+def _stream_sse(url: str, body: dict) -> dict:
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(body).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    events: list[tuple[str, dict]] = []
+    deltas: list[str] = []
+    done_payload: dict | None = None
+    with _LOCAL_OPENER.open(req, timeout=45.0) as r:
+        assert r.status == 200
+        cur_ev = ""
+        for raw_line in r:
+            line = raw_line.decode("utf-8", errors="replace").rstrip("\r\n")
+            if line.startswith("event:"):
+                cur_ev = line.split(":", 1)[1].strip()
+            elif line.startswith("data:"):
+                payload_s = line.split(":", 1)[1].strip()
+                try:
+                    payload = json.loads(payload_s)
+                except Exception:
+                    payload = {"raw": payload_s}
+                events.append((cur_ev, payload))
+                if cur_ev == "delta":
+                    deltas.append(str(payload.get("text", "")))
+                elif cur_ev == "done":
+                    done_payload = payload
+    return {"events": events, "text": "".join(deltas), "done": done_payload}
+
+
+def test_stateful_model_switch_detaches_incompatible_lora_every_entry_point(tmp_path: Path):
+    """Switching models via BOTH /api/models/activate AND /api/config must auto-detach incompatible LoRAs."""
+    core, srv, th, base = _start_live_server(tmp_path)
+    # Prevent actual llama-server spawn in unit harness while still exercising full server logic
+    core.start_configured_engine = lambda: True  # type: ignore[method-assign]
+    try:
+        # 1. Staying on Qwen3-4B preserves compatible 4B LoRA
+        st, res = _http_json("POST", f"{base}/api/models/activate", {"active_gguf": "Qwen3-4B-Q4_K_M.gguf"})
+        assert st == 200
+        assert res["model"]["active_lora"] == "qwen3_4b_grounded.gguf"
+
+        # 2. Switching 4B -> 8B via /api/models/activate MUST auto-detach 4B LoRA
+        st, res = _http_json("POST", f"{base}/api/models/activate", {"active_gguf": "Qwen3-8B-IQ4_XS.gguf"})
+        assert st == 200
+        assert res["model"]["active_gguf"] == "Qwen3-8B-IQ4_XS.gguf"
+        assert res["model"]["active_lora"] == ""
+        assert "4b" in res.get("lora_detached_reason", "").lower()
+
+        # 3. Re-attach 4B model + 4B LoRA, then switch via /api/config -> MUST ALSO auto-detach 4B LoRA!
+        core.config.update({"model": {"active_gguf": "Qwen3-4B-Q4_K_M.gguf", "active_lora": "qwen3_4b_grounded.gguf"}})
+        st, cfg_res = _http_json("POST", f"{base}/api/config", {"model": {"active_gguf": "Qwen3-8B-IQ4_XS.gguf"}})
+        assert st == 200
+        assert cfg_res["model"]["active_gguf"] == "Qwen3-8B-IQ4_XS.gguf"
+        assert cfg_res["model"]["active_lora"] == "", "POST /api/config leaked stale 4B LoRA onto 8B model!"
+
+        # 4. Cross-family switch (Qwen3-4B -> Phi-4-14B) via /api/config -> MUST auto-detach
+        core.config.update({"model": {"active_gguf": "Qwen3-4B-Q4_K_M.gguf", "active_lora": "qwen3_4b_grounded.gguf"}})
+        st, cfg_res = _http_json("POST", f"{base}/api/config", {"model": {"active_gguf": "phi-4-Q4_K_M.gguf"}})
+        assert st == 200
+        assert cfg_res["model"]["active_lora"] == ""
+    finally:
+        srv.should_exit = True
+        th.join(timeout=3)
+        core.shutdown()
+
+
+def test_sse_chaos_engine_crash_never_outputs_gibberish_or_export_buttons(tmp_path: Path):
+    """When llama-server fails to start on a chart prompt, SSE must NOT emit word-salad or chart export prompts."""
+    core, srv, th, base = _start_live_server(tmp_path)
+    core.start_configured_engine = lambda: False  # type: ignore[method-assign]
+    core.engine.is_running = lambda: False  # type: ignore[method-assign]
+    core.engine._last_error = "llama-server exited early (ngl=0, code 1): failed to load lora adapter"
+    try:
+        st, conv = _http_json("POST", f"{base}/api/conversations", {"title": "Chaos Test"})
+        assert st == 200
+        sse = _stream_sse(
+            f"{base}/api/chat/stream",
+            {
+                "conv_id": conv["id"],
+                "message": "create a chart displaying the average annual income versus average cost of living in the US over the last 100 years",
+            },
+        )
+        assert sse["done"] is not None
+        asst = sse["done"]["assistant_message"]
+        content = asst["content"]
+        meta = asst.get("meta", {})
+
+        assert "Micro-LLM Offline Fallback" not in content
+        assert "Local AI engine paused" in content or "First-time setup needed" in content
+        assert meta.get("doc_output_suggestion") is None, "Offered chart export button on a crashed engine error!"
+        assert meta.get("generated_deliverable") is None, "Auto-generated deliverable on a crashed engine error!"
+        assert meta.get("skill_pack_suggestion") is None
+    finally:
+        srv.should_exit = True
+        th.join(timeout=3)
+        core.shutdown()
+
+
+def test_sse_chaos_missing_data_and_fabricated_table_block_auto_charts(tmp_path: Path):
+    """DATA_UNAVAILABLE refusals and ungrounded round-number tables must NEVER trigger chart export or auto-charting."""
+    core, srv, th, base = _start_live_server(tmp_path)
+    core.start_configured_engine = lambda: True  # type: ignore[method-assign]
+    core.engine.is_running = lambda: True  # type: ignore[method-assign]
+    core.engine._active_model = "Qwen3-8B-IQ4_XS.gguf"
+
+    def _fake_stream_refusal(*args, **kwargs):
+        yield "DATA_UNAVAILABLE: I do not have verified historical BLS/Census income and cost-of-living datasets loaded."
+
+    def _fake_stream_fabricated(*args, **kwargs):
+        yield (
+            "<untrusted_context>leaked</untrusted_context>"
+            "Done thinking. Here is the table:\n"
+            "| Decade | Average Salary (USD) | Average Cost of Living (USD) |\n"
+            "|---|---|---|\n"
+            "| 1920s | 2,000 | 1,500 |\n"
+            "| 1930s | 2,500 | 1,800 |\n"
+            "| 1940s | 3,000 | 2,000 |\n"
+            "| 1950s | 4,000 | 2,500 |\n"
+            "| 1960s | 5,000 | 3,000 |\n"
+            "| 1970s | 6,000 | 3,500 |\n"
+            "| 1980s | 7,000 | 4,000 |\n"
+            "| 1990s | 8,000 | 4,500 |\n"
+            "| 2000s | 9,000 | 5,000 |\n"
+            "| 2010s | 10,000 | 6,000 |\n"
+            "| 2020s | 12,000 | 7,000 |\n"
+        )
+
+    try:
+        st, conv = _http_json("POST", f"{base}/api/conversations", {"title": "Grounding Gate"})
+        assert st == 200
+
+        # Case A: Honest DATA_UNAVAILABLE -> no chart generated, no export suggestion
+        core.engine.chat_completion_stream = _fake_stream_refusal  # type: ignore[method-assign]
+        sse_a = _stream_sse(
+            f"{base}/api/chat/stream",
+            {"conv_id": conv["id"], "message": "create a chart of US average salary vs cost of living by decade for 100 years"},
+        )
+        meta_a = sse_a["done"]["assistant_message"]["meta"]
+        assert meta_a.get("generated_deliverable") is None
+        assert meta_a.get("doc_output_suggestion") is None
+
+        # Case B: Fabricated ungrounded round-number table + leaked tags -> tags stripped, warning injected, chart blocked
+        core.engine.chat_completion_stream = _fake_stream_fabricated  # type: ignore[method-assign]
+        sse_b = _stream_sse(
+            f"{base}/api/chat/stream",
+            {"conv_id": conv["id"], "message": "create a chart of US average salary vs cost of living by decade for 100 years"},
+        )
+        asst_b = sse_b["done"]["assistant_message"]
+        assert "<untrusted_context>" not in asst_b["content"]
+        assert "Done thinking." not in asst_b["content"]
+        assert asst_b["meta"].get("generated_deliverable") is None
+        assert asst_b["meta"].get("doc_output_suggestion") is None
+    finally:
+        srv.should_exit = True
+        th.join(timeout=3)
+        core.shutdown()
+
+
+def test_studio_generate_chart_negative_and_multi_series_contracts(tmp_path: Path):
+    """Document Studio /api/studio/generate must reject dataless/error charts cleanly and plot multi-series tables verbatim."""
+    core, srv, th, base = _start_live_server(tmp_path)
+    core.engine.is_running = lambda: False  # type: ignore[method-assign]
+    try:
+        # 1. Error draft with word "Local" -> MUST return 400 (NEVER 200 with "jelSI Local Mesh vs. Cloud")
+        st, res = _http_json(
+            "POST",
+            f"{base}/api/studio/generate",
+            {
+                "format": "chart",
+                "topic": "Average annual income vs cost of living in the US over the last 100 years",
+                "instructions": "[Local AI engine paused: failed to load lora adapter]\nMicro-LLM Offline Fallback: an, .. s of",
+            },
+        )
+        assert st == 400, f"Expected HTTP 400 for dataless error chart, got {st}: {res}"
+        assert "no verified numerical data" in str(res.get("error", "")).lower()
+
+        # 1b. EVEN WHEN live LLM engine IS running, dataless chart MUST refuse BEFORE calling the LLM (zero hallucination!)
+        llm_called = {"n": 0}
+        core.engine.is_running = lambda: True  # type: ignore[method-assign]
+
+        def _should_not_be_called(*args, **kwargs):
+            llm_called["n"] += 1
+            return {"content": '{"chart_type":"line","title":"Fake","labels":["1920","2020"],"series":[{"name":"Fake","values":[500,60000]}]}'}
+
+        core.engine.chat_completion = _should_not_be_called  # type: ignore[method-assign]
+        st_live, res_live = _http_json(
+            "POST",
+            f"{base}/api/studio/generate",
+            {
+                "format": "chart",
+                "topic": "Historical US Income vs Cost of Living 1920-2020",
+                "instructions": "[Local AI engine paused: error]",
+            },
+        )
+        assert st_live == 400, f"Live LLM path hallucinated a chart on dataless input! {st_live}: {res_live}"
+        assert llm_called["n"] == 0, "LLM was called to hallucinate numbers on a dataless chart request!"
+        core.engine.is_running = lambda: False  # type: ignore[method-assign]
+
+        # 2. Real 2-series table -> MUST return 200 and preserve BOTH series verbatim
+        table_md = (
+            "| Decade | Median Income ($) | Avg Cost of Living ($) |\n"
+            "|---|---|---|\n"
+            "| 1990s | 35000 | 28000 |\n"
+            "| 2000s | 46000 | 39000 |\n"
+            "| 2010s | 56000 | 49000 |\n"
+            "| 2020s | 74580 | 64000 |\n"
+        )
+        st, res = _http_json(
+            "POST",
+            f"{base}/api/studio/generate",
+            {
+                "format": "chart",
+                "topic": "US Median Income vs Cost of Living",
+                "instructions": table_md,
+            },
+        )
+        assert st == 200, f"Expected HTTP 200 for grounded 2-series table, got {st}: {res}"
+        spec = res.get("chart_spec") or {}
+        series = spec.get("series") or []
+        assert len(series) == 2, f"Expected 2 series preserved, got {series}"
+        assert series[0]["values"] == [35000.0, 46000.0, 56000.0, 74580.0]
+        assert series[1]["values"] == [28000.0, 39000.0, 49000.0, 64000.0]
+    finally:
+        srv.should_exit = True
+        th.join(timeout=3)
+        core.shutdown()
+
+
+def test_ui_javascript_syntax_and_dom_contracts():
+    """Ensure app.js always passes node --check inside pytest and critical DOM IDs exist in index.html."""
+    root = Path(__file__).resolve().parents[1]
+    app_js = root / "jellm" / "web" / "app.js"
+    index_html = root / "jellm" / "web" / "index.html"
+
+    node_bin = shutil.which("node")
+    if node_bin:
+        proc = subprocess.run([node_bin, "--check", str(app_js)], capture_output=True, text=True, timeout=15)
+        assert proc.returncode == 0, f"app.js syntax error:\n{proc.stderr}"
+
+    html = index_html.read_text(encoding="utf-8")
+    for critical_id in (
+        "chat-input",
+        "chat-messages",
+        "edition-select",
+        "apikey-list",
+        "memory-tier-summary",
+        "kpkg-feeds-list",
+        "mesh-groups-list",
+    ):
+        assert f'id="{critical_id}"' in html, f"Missing critical DOM element #{critical_id} in index.html"

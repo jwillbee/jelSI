@@ -3654,6 +3654,22 @@ def plan_document_blueprint(
                 det_chart["theme"] = theme
                 return det_chart
 
+    if clean_fmt == "chart":
+        inline_det = _extract_inline_series(combined_source, clean_topic, theme)
+        if inline_det and len(inline_det.get("labels", [])) >= 2 and inline_det.get("series"):
+            return inline_det
+        # Anti-Fabrication Gate: NEVER ask a local LLM to invent chart numbers when the draft/context
+        # is an engine error or contains fewer than 2 real quantitative values.
+        _is_err_src = bool(re.search(r"\[(?:Local\s+AI\s+engine\s+paused|Stream\s+error|llama\.cpp\s+engine\s+unavailable):", combined_source, re.IGNORECASE))
+        _num_probe = re.sub(r"\b(?:1[89]\d{2}|20\d{2})\b", "", combined_source)
+        _num_probe = re.sub(r"\b(?:ngl|code)\s*=\s*-?\d+|\bcode\s+\d+\b", "", _num_probe, flags=re.IGNORECASE)
+        _quant_nums = re.findall(r"(?<![A-Za-z0-9_])[\$€£]?\d+(?:,\d{3})*(?:\.\d+)?%?(?![A-Za-z0-9_])", _num_probe)
+        if (_is_err_src or len(_quant_nums) < 2) and not mentions_jelsi_capabilities(clean_topic.lower()):
+            raise ValueError(
+                "Cannot generate chart: no verified numerical data was found in the response or sources. "
+                "Provide a data table or enable Online Mode to retrieve verified figures first."
+            )
+
     # Context-Safe Single-Pass JSON Planner for pptx / xlsx / chart / diagram / concise docx & pdf briefs
     if cancel_event and cancel_event.is_set():
         raise StudioCancelledError("Document generation cancelled by user.")

@@ -1943,7 +1943,18 @@ def create_starlette_app(jellm: JeLLMApp | None = None) -> Starlette:
         return JSONResponse(core.config.get())
 
     async def update_config(request: Request):
+        from .core.engine import is_lora_compatible_with_model
+
         patch = await request.json()
+        if isinstance(patch, dict) and isinstance(patch.get("model"), dict):
+            m_patch = patch["model"]
+            if "active_gguf" in m_patch and "active_lora" not in m_patch:
+                cur_lora = str(core.config.section("model").get("active_lora", "") or "").strip()
+                if cur_lora:
+                    compat_ok, compat_reason = is_lora_compatible_with_model(str(m_patch["active_gguf"]), cur_lora)
+                    if not compat_ok:
+                        m_patch["active_lora"] = ""
+                        _jellm_log().info("Auto-detached incompatible LoRA via /api/config: %s", compat_reason)
         updated = core.config.update(patch)
         if isinstance(patch, dict) and isinstance(patch.get("cluster"), dict) and "listen_lan" in patch["cluster"]:
             await asyncio.to_thread(core.sync_lan_listener, bool(updated["cluster"].get("listen_lan", False)))
