@@ -1419,6 +1419,14 @@ class JeLLMApp:
                 "NEVER say you do not have access to real-time data when live results are provided below.\n\n"
                 + "\n\n".join(web_lines)
             )
+        elif web_error:
+            now_str = datetime.now().strftime("%A %Y-%m-%d")
+            dynamic_sections.append(
+                f"LIVE WEB LOOKUP STATUS ({now_str}): FAILED ({web_error}).\n"
+                "CRITICAL ANTI-FABRICATION RULE: Live web search returned NO verified data for this request. "
+                "You MUST NOT invent temperatures, forecasts, stock prices, dates, statistics, or URLs from memory. "
+                "State clearly and concisely that live data could not be retrieved right now."
+            )
         if memories_used:
             mem_lines = [f"- ({m['kind']}) {m['content']}" for m in memories_used]
             dynamic_sections.append("LEARNED USER MEMORY:\n" + "\n".join(mem_lines))
@@ -2864,7 +2872,7 @@ def create_starlette_app(jellm: JeLLMApp | None = None) -> Starlette:
                 raw_reply,
                 flags=re.IGNORECASE,
             )
-            raw_reply = re.sub(r"</?(?:timeline_chart|timeline|chart|bar\s+chart|line\s+chart|Answer|acknowledgment|response)\b[^>]*>", "", raw_reply, flags=re.IGNORECASE)
+            raw_reply = re.sub(r"</?(?:timeline_chart|timeline|chart|bar\s+chart|line\s+chart|Answer|acknowledgment|response|data_unavailable)\b[^>]*>", "", raw_reply, flags=re.IGNORECASE)
             raw_reply = re.sub(r"\|[ \t]*\|(?=[ \t]*[^|\s])", "|\n|", raw_reply)
 
             # If Online Mode is ON and the model honestly reported DATA_UNAVAILABLE without any web sources
@@ -3037,6 +3045,10 @@ def create_starlette_app(jellm: JeLLMApp | None = None) -> Starlette:
                             "chart_spec": c_spec,
                             "prompt": prompt,
                         }
+                        # Strip raw <graphic ...>...</graphic> XML pseudo-code when a real SVG deliverable was generated!
+                        if re.search(r"<graphic\b[^>]*>[\s\S]*?</graphic>", raw_reply, re.IGNORECASE):
+                            raw_reply = re.sub(r"<graphic\b[^>]*>[\s\S]*?</graphic>", "", raw_reply, flags=re.IGNORECASE).strip()
+                            vis_answer = re.sub(r"^<think>[\s\S]*?</think>\s*", "", raw_reply, flags=re.IGNORECASE).strip()
                         # Never leave an empty chat bubble above a successfully generated visual/document!
                         if len(vis_answer) < 15:
                             synth_note = f"Created **{generated_deliverable['title']}** ({lbl}). View the preview below or download it directly."
@@ -3651,6 +3663,9 @@ def create_starlette_app(jellm: JeLLMApp | None = None) -> Starlette:
                     lora_detached_reason = compat_reason
                     _jellm_log().info("Auto-detached incompatible LoRA on model switch: %s", compat_reason)
         model_cfg = core.config.set_section("model", patch)
+        # Respect explicit manual model selection — disable auto_specialist_switch so the next turn doesn't silently override the user!
+        if "active_gguf" in patch:
+            core.config.set_section("learning", {"auto_specialist_switch": False})
         started = False
         if model_cfg.get("active_backend") == "llama_cpp":
             started = await asyncio.to_thread(core.start_configured_engine)

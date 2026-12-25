@@ -339,3 +339,24 @@ def test_ui_javascript_syntax_and_dom_contracts():
         "mesh-groups-list",
     ):
         assert f'id="{critical_id}"' in html, f"Missing critical DOM element #{critical_id} in index.html"
+
+
+def test_real_world_web_query_location_and_entity_extraction_contracts():
+    """Verify real-world prompts extract actual locations & subjects (never 'the next 3 days' or 'displaying')."""
+    from jellm.core.cognitive_gate import extract_location_robust, extract_required_entities
+    from jellm.core.web_gateway import WebGateway
+
+    loc = extract_location_robust("What is the current weather forecast in Virginia Beach, VA for the next 3 days?")
+    assert "virginia beach" in loc.lower(), f"Expected Virginia Beach, got {loc!r}"
+    assert "next 3 days" not in loc.lower()
+
+    q_distilled = WebGateway._distill_search_query(
+        "create a chart displaying the average annual income versus average cost of living (by dollar amount) in the US over the last 100 years"
+    )
+    assert "displaying" not in q_distilled.lower(), f"Action filler leaked into search query: {q_distilled!r}"
+    assert "income" in q_distilled.lower() and "living" in q_distilled.lower()
+
+    ents = extract_required_entities(
+        "create a chart displaying the average annual income versus average cost of living (by dollar amount) in the US over the last 100 years"
+    )
+    assert "displaying" not in [e.lower() for e in ents]

@@ -57,8 +57,9 @@ _TEMPORAL_START_RE = re.compile(
 _TEMPORAL_STRIP_RE = re.compile(
     r"\b(?:for\s+)?(?:this\s+coming|this|next|upcoming|coming|the\s+coming)\s+"
     r"(?:weekend|week|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b|"
+    r"\b(?:for\s+)?(?:the\s+)?(?:next|past|last|coming|following)\s+\d+\s+(?:days?|weeks?|months?|years?|hours?)\b|"
     r"\b(?:today|tomorrow|tonight|right\s+now|currently|this\s+morning|this\s+afternoon|"
-    r"for\s+the\s+next\s+\d+\s+days?|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b",
+    r"monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b",
     re.IGNORECASE,
 )
 
@@ -82,6 +83,7 @@ _GENERAL_STOPWORDS = {
     "very", "give", "show", "showing", "tell", "find", "check", "latest", "current", "today", "tomorrow",
     "weekend", "coming", "next", "week", "please", "thanks", "explain", "describe", "compare",
     "list", "help", "need", "want", "make", "create", "build", "generate", "draw", "plot", "display",
+    "displaying", "visualizing", "illustrating", "plotting", "charting", "comparing", "depicting",
     "chart", "graph", "table", "report", "document", "slide", "slides", "deck", "spreadsheet",
     "decade", "decades", "year", "years", "last", "past", "over", "time", "versus", "data",
     "information", "results", "does", "did", "doing", "get",
@@ -117,7 +119,7 @@ def extract_location_robust(query: str) -> str:
 
     _NON_GEO_RE = re.compile(
         r"\b(?:high|low|heights?|values?|data|chart|graph|table|axis|series|results?|forecast|"
-        r"years?|metrics?|temperatures?|dates?|same|each|previous|historical|last|past|prior|"
+        r"years?|months?|weeks?|days?|hours?|metrics?|temperatures?|dates?|same|each|previous|historical|last|past|prior|"
         r"comparison|differences?|trends?|levels?|line|bar|plot|weather|surf)\b",
         re.IGNORECASE,
     )

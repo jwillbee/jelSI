@@ -1162,9 +1162,11 @@ class WebGateway:
     @staticmethod
     def _distill_search_query(query: str) -> str:
         _ACTION_FILLER = {
-            "create", "generate", "make", "build", "draw", "plot", "show", "showing", "display",
-            "chart", "graph", "table", "report", "pdf", "slide", "slides", "deck", "document",
-            "spreadsheet", "excel", "powerpoint", "word", "please", "vs", "versus",
+            "create", "generate", "make", "build", "draw", "plot", "plotting", "show", "showing",
+            "display", "displaying", "visualize", "visualizing", "illustrate", "illustrating",
+            "depict", "depicting", "compare", "comparing", "chart", "charting", "graph", "table",
+            "report", "pdf", "slide", "slides", "deck", "document", "spreadsheet", "excel",
+            "powerpoint", "word", "please", "vs", "versus", "dollar", "amount",
         }
         tokens = re.findall(r"[A-Za-z0-9][A-Za-z0-9._'-]*", query)
         kept = [t for t in tokens if t.lower() not in _STOPWORDS and t.lower() not in _ACTION_FILLER]
