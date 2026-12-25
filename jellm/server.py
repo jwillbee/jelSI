@@ -980,7 +980,10 @@ class JeLLMApp:
             sys_prompt += "\n\n" + edition.system_prompt_overlay.strip()
         sys_prompt += (
             "\n\nSELF-HONESTY RULE: Never claim 'Patch Applied', 'Unit Test Added', or that you modified files on disk "
-            "unless a verified tool or the Self-Code Engine actually executed and confirmed the edit in this turn."
+            "unless a verified tool or the Self-Code Engine actually executed and confirmed the edit in this turn.\n"
+            "OUTPUT DISCIPLINE: Always fulfill creative, planning, meal-plan, itinerary, email-drafting, and coding requests "
+            "directly and helpfully (reserve abstention strictly for unavailable real-time/historical statistics or missing referenced documents). "
+            "When writing code, YARA/Sigma/KQL rules, or Luau scripts, always use real native syntax in fenced code blocks — never invent XML wrapper tags."
         )
         if conv_summary.strip():
             sys_prompt += "\n\nCOMPACTED CONVERSATION SUMMARY:\n" + conv_summary.strip()
@@ -1444,6 +1447,17 @@ class JeLLMApp:
         if peer_insights:
             peer_lines = [f"[Peer LLM: {p.get('name', p.get('connector_id'))}]\n{p.get('content', p.get('error', ''))}" for p in peer_insights]
             dynamic_sections.append("COLLABORATING PEER LLM PERSPECTIVES (synthesize critically):\n" + "\n\n".join(peer_lines))
+        if (
+            not web_sources
+            and not local_rag_cites
+            and not kpkg_quarantined
+            and not attachments_used
+            and re.search(r"\b(?:according\s+to|in\s+the\s+[\w\s]{2,36}(?:guide|notes|doc|document|pack|manual|report)|from\s+the\s+[\w\s]{2,36}(?:guide|notes|doc|pack))\b", clean_prompt, re.IGNORECASE)
+        ):
+            dynamic_sections.append(
+                "MISSING REFERENCE NOTICE: No mounted .kpkg pack, local document, or attachment matched the referenced document in this prompt. "
+                "Do NOT invent or hallucinate quotes, tokens, or XML blocks pretending to be that document — state honestly that the referenced document is not currently loaded."
+            )
 
         # Guard against exceeding llama-server context_length (uses active hardware-adaptive 16K-32K window when running!)
         hw_cfg = cfg["hardware"]
@@ -2641,8 +2655,9 @@ def create_starlette_app(jellm: JeLLMApp | None = None) -> Starlette:
                                     pass
 
                             # Stage 3B Deterministic Cognitive Gate: catch wrong-entity substitution, missed prompt topics, format bleed & false punts
-                            # Enforce a hard 35s wall-clock cap and never retry a location/web defect when no verified web sources exist
-                            _allow_cg_repair = (time.time() - t0) < 35.0 and (not json_rf) and (
+                            # Enforce a hard 35s wall-clock cap, skip short tone/length rewrites (avoid doubling word count), and never retry missing-web location defects
+                            _is_short_rewrite = bool(re.search(r"\b(shorter|under\s+\d+\s+words|friendlier|more\s+concise|brief|rewrite\s+(?:that|this|it))\b", prompt, re.IGNORECASE))
+                            _allow_cg_repair = (time.time() - t0) < 35.0 and (not json_rf) and (not _is_short_rewrite) and (
                                 bool(prep["web_sources"])
                                 or prep["goal"].goal_type != "location_forecast"
                             )

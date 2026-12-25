@@ -324,6 +324,15 @@ def build_kpkg_routes(core: Any) -> list[Route]:
                         )
         if extra_text:
             docs.append({"title": f"{name} Corpus", "source": "manual", "text": extra_text})
+        raw_docs = body.get("documents")
+        if isinstance(raw_docs, list):
+            for idx_d, d_item in enumerate(raw_docs):
+                if isinstance(d_item, dict) and str(d_item.get("text", "")).strip():
+                    docs.append({
+                        "title": str(d_item.get("title") or f"{name} Document {idx_d + 1}").strip(),
+                        "source": str(d_item.get("source") or "api").strip(),
+                        "text": str(d_item.get("text", "")).strip(),
+                    })
 
         lora_name = str(body.get("lora_filename", "")).strip()
         lora_path = (ADAPTERS_DIR / Path(lora_name).name) if lora_name else None

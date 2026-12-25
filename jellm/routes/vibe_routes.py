@@ -47,7 +47,17 @@ def build_vibe_routes(core: Any) -> list[Route]:
     async def project_apply_ep(request: Request):
         pid = str(request.path_params["project_id"]).strip()
         body = await request.json()
-        files = body.get("files") if isinstance(body.get("files"), dict) else {}
+        raw_files = body.get("files")
+        if isinstance(raw_files, dict):
+            files = raw_files
+        elif isinstance(raw_files, list):
+            files = {
+                str(it.get("path", "")).strip(): str(it.get("content", ""))
+                for it in raw_files
+                if isinstance(it, dict) and str(it.get("path", "")).strip()
+            }
+        else:
+            files = {}
         message = str(body.get("message") or "Multi-file edit").strip()
         try:
             res = await asyncio.to_thread(core.vibe.apply_files, pid, files, message=message)
