@@ -1727,12 +1727,11 @@ class JeLLMApp:
                     except Exception:
                         pass
             else:
-                fallback = self.micro_llm.generate(clean_prompt, max_new_tokens=64)
                 raw_reply = (
-                    f"[llama.cpp engine unavailable: {self.engine.status().get('last_error', 'not started')}]\n\n"
-                    f"Micro-LLM Offline Fallback:\n{fallback}"
+                    f"[Local AI engine paused: {self.engine.status().get('last_error', 'not started')}]\n\n"
+                    "Check **Models** or **Settings** to verify your selected GGUF model and LoRA adapter compatibility, then click **Start Engine**."
                 )
-                used_model = "micro_llm_fallback"
+                used_model = "engine_paused"
                 backend = "micro_llm_fallback"
                 pt = _est_toks(clean_prompt)
                 ct = _est_toks(raw_reply)
@@ -2777,8 +2776,10 @@ def create_starlette_app(jellm: JeLLMApp | None = None) -> Starlette:
                             "detect your GPU/CPU, download the local engine + Qwen3-4B, and start running 100% offline."
                         )
                     else:
-                        fb = await asyncio.to_thread(core.micro_llm.generate, prep["clean_prompt"], 64)
-                        text_out = f"[Local AI engine paused: {last_err or 'not started'}]\n\nMicro-LLM Offline Fallback:\n{fb}"
+                        text_out = (
+                            f"[Local AI engine paused: {last_err or 'not started'}]\n\n"
+                            "Check **Models** or **Settings** to verify your selected GGUF model and LoRA adapter compatibility, then click **Start Engine**."
+                        )
                     chunks_collected.append(text_out)
                     yield _sse("delta", {"text": text_out})
             else:
@@ -3061,6 +3062,16 @@ def create_starlette_app(jellm: JeLLMApp | None = None) -> Starlette:
             tps = round(ct_est / elapsed, 2) if ct_est > 0 else 0.0
             usage = {"prompt_tokens": pt_est, "completion_tokens": ct_est, "total_tokens": pt_est + ct_est}
 
+            _suppress_doc_sugg = (
+                bool(generated_deliverable)
+                or _is_err_reply
+                or backend == "micro_llm_fallback"
+                or (
+                    isinstance(doc_output_suggestion, dict)
+                    and doc_output_suggestion.get("format") == "chart"
+                    and (_refused_missing_data or not num_ground_check.get("ok", True))
+                )
+            )
             asst_msg = core.conversations.add_message(
                 conv_id,
                 "assistant",
@@ -3077,8 +3088,8 @@ def create_starlette_app(jellm: JeLLMApp | None = None) -> Starlette:
                     "memories_used": prep["memories_used"],
                     "guardrails": {"input": prep["in_verdict"].to_dict(), "output": out_v.to_dict()},
                     "prompt": prompt,
-                    "skill_pack_suggestion": skill_pack_suggestion,
-                    "doc_output_suggestion": None if generated_deliverable else doc_output_suggestion,
+                    "skill_pack_suggestion": None if (_is_err_reply or backend == "micro_llm_fallback") else skill_pack_suggestion,
+                    "doc_output_suggestion": None if _suppress_doc_sugg else doc_output_suggestion,
                     "generated_deliverable": generated_deliverable,
                     "has_local_kpkg_hit": has_local_kpkg_hit,
                 },
@@ -3612,16 +3623,32 @@ def create_starlette_app(jellm: JeLLMApp | None = None) -> Starlette:
         )
 
     async def activate_model(request: Request):
+        from .core.engine import is_lora_compatible_with_model
+
         body = await request.json()
         patch: dict[str, Any] = {}
         for k in ("active_backend", "active_gguf", "active_lora", "active_external_id"):
             if k in body:
                 patch[k] = body[k]
+        lora_detached_reason = ""
+        if "active_gguf" in patch and "active_lora" not in patch:
+            cur_lora = str(core.config.section("model").get("active_lora", "") or "").strip()
+            if cur_lora:
+                compat_ok, compat_reason = is_lora_compatible_with_model(str(patch["active_gguf"]), cur_lora)
+                if not compat_ok:
+                    patch["active_lora"] = ""
+                    lora_detached_reason = compat_reason
+                    _jellm_log().info("Auto-detached incompatible LoRA on model switch: %s", compat_reason)
         model_cfg = core.config.set_section("model", patch)
         started = False
         if model_cfg.get("active_backend") == "llama_cpp":
             started = await asyncio.to_thread(core.start_configured_engine)
-        return JSONResponse({"model": model_cfg, "engine_started": started, "engine": core.engine.status()})
+        return JSONResponse({
+            "model": model_cfg,
+            "engine_started": started,
+            "engine": core.engine.status(),
+            "lora_detached_reason": lora_detached_reason,
+        })
 
     async def download_model(request: Request):
         body = await request.json()

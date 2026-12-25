@@ -52,6 +52,25 @@ def detect_model_tokenizer_family(filename: str) -> str:
     return "unknown"
 
 
+def is_lora_compatible_with_model(model_filename: str, lora_filename: str) -> tuple[bool, str]:
+    """Check filename-level architecture/size compatibility between a base GGUF and a LoRA adapter GGUF."""
+    m = (model_filename or "").lower()
+    l = (lora_filename or "").lower()
+    if not m or not l:
+        return True, ""
+    size_pat = re.compile(r"(?<![0-9.])(0\.5|0\.6|1\.5|1\.7|2|3\.8|3|4|7|8|9|12|14|24|27|30|32|70|72|235)b(?![a-z0-9])")
+    m_sizes = set(size_pat.findall(m))
+    l_sizes = set(size_pat.findall(l))
+    if m_sizes and l_sizes and m_sizes.isdisjoint(l_sizes):
+        return False, f"LoRA '{lora_filename}' ({'/'.join(sorted(l_sizes))}B) does not match base model '{model_filename}' ({'/'.join(sorted(m_sizes))}B)."
+    families = ("qwen3", "qwen2.5", "qwen2", "llama-3", "llama3", "phi-4", "phi4", "phi-3", "gemma-3", "gemma3", "deepseek", "mistral", "mixtral")
+    m_fams = {f.replace("-", "") for f in families if f in m or f.replace("-", "") in m}
+    l_fams = {f.replace("-", "") for f in families if f in l or f.replace("-", "") in l}
+    if m_fams and l_fams and m_fams.isdisjoint(l_fams):
+        return False, f"LoRA '{lora_filename}' family mismatch with base model '{model_filename}'."
+    return True, ""
+
+
 def resolve_compatible_draft_model(
     main_model_path: Path | None,
     search_dirs: list[Path],
@@ -509,16 +528,24 @@ class LlamaServerEngine:
         want_fa = bool(hw_cfg.get("flash_attn", True))
         want_kv = str(hw_cfg.get("kv_cache_quant", "kivi_q8_q4")).strip().lower()
         want_spec = str(hw_cfg.get("speculative_ngram", "auto")).strip().lower()
+        # Pre-validate LoRA compatibility with the selected base model so switching models (e.g. 4B -> 8B)
+        # never crashes llama-server with a tensor shape mismatch.
+        eff_lora_filename = str(lora_filename or "").strip()
+        if eff_lora_filename:
+            compat_ok, compat_reason = is_lora_compatible_with_model(model_filename, eff_lora_filename)
+            if not compat_ok:
+                _get_logger().warning("Auto-skipping incompatible LoRA: %s", compat_reason)
+                eff_lora_filename = ""
         # Normalize effective draft BEFORE comparing launch signature so LoRA-disabled draft never causes per-turn restarts!
         eff_draft_name = (
             ""
-            if lora_filename
+            if eff_lora_filename
             else (draft_model_path.name if (draft_model_path and draft_model_path.exists()) else "")
         )
         want_rpc = tuple(str(ep).strip() for ep in (rpc_endpoints or []) if str(ep).strip())
         desired_sig = (
             model_filename,
-            lora_filename,
+            eff_lora_filename,
             eff_draft_name,
             want_rpc,
             want_fa,
@@ -620,16 +647,20 @@ class LlamaServerEngine:
 
             # Disable speculative draft model whenever a LoRA adapter is active — LoRA-adapted weights diverge
             # from the base draft model, causing high rejection rates & 2-4x slower Vulkan generation.
-            eff_draft = None if lora_filename else draft_model_path
-            draft_passes: list[Path | None] = (
-                [eff_draft, None]
-                if (eff_draft and eff_draft.exists() and eff_draft.resolve() != model_path.resolve())
-                else [None]
-            )
+            eff_draft = None if eff_lora_filename else draft_model_path
+            attempt_pairs: list[tuple[Path | None, str]] = []
+            if eff_lora_filename:
+                attempt_pairs.append((None, eff_lora_filename))
+                attempt_pairs.append((None, ""))  # Runtime fallback if LoRA tensor shapes mismatch base GGUF
+            elif eff_draft and eff_draft.exists() and eff_draft.resolve() != model_path.resolve():
+                attempt_pairs.append((eff_draft, ""))
+                attempt_pairs.append((None, ""))
+            else:
+                attempt_pairs.append((None, ""))
 
-            # Try GPU first (with draft, then without draft) before ever falling back to CPU!
+            # Try GPU first (with LoRA/draft, then without incompatible LoRA/draft) before ever falling back to CPU!
             for attempt_ngl in ngl_attempts:
-                for cur_draft_path in draft_passes:
+                for cur_draft_path, cur_lora_name in attempt_pairs:
                     cur_want_draft = cur_draft_path.name if cur_draft_path else ""
                     if req_spec_ngram == "auto":
                         if cur_draft_path and cur_draft_path.exists():
@@ -702,8 +733,8 @@ class LlamaServerEngine:
                         moe_cache_mib = max(512, min(4096, int(free_vram * 0.45))) if free_vram >= 2048 else 512
                         cmd.extend(["--moe-cache-mib", str(moe_cache_mib), "--moe-cache-cpu-share", "0.35"])
 
-                    if lora_filename:
-                        lora_path = ADAPTERS_DIR / Path(lora_filename).name
+                    if cur_lora_name:
+                        lora_path = ADAPTERS_DIR / Path(cur_lora_name).name
                         if lora_path.exists():
                             cmd.extend(["--lora", str(lora_path)])
 
@@ -801,7 +832,7 @@ class LlamaServerEngine:
                             break
                         if self._ping_health():
                             self._active_model = model_filename
-                            self._active_lora = lora_filename
+                            self._active_lora = cur_lora_name
                             self._active_draft = cur_want_draft
                             self._active_mmproj = mmproj_path.name if (mmproj_path and mmproj_path.exists()) else ""
                             self._active_rpc = list(want_rpc)
@@ -832,6 +863,13 @@ class LlamaServerEngine:
                     if not failed_early:
                         self._last_error = f"Timed out waiting for llama-server (ngl={attempt_ngl})."
                         self.stop()
+                    if cur_lora_name:
+                        _get_logger().warning(
+                            "LoRA adapter %s failed at ngl=%d (%s); retrying without LoRA.",
+                            cur_lora_name,
+                            attempt_ngl,
+                            self._last_error[:200],
+                        )
                     if cur_draft_path is not None:
                         _get_logger().warning(
                             "Speculative draft model %s failed at ngl=%d (%s); retrying without draft model.",

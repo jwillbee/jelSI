@@ -2482,7 +2482,7 @@ def _extract_inline_series(text: str, topic: str, theme: str) -> dict[str, Any] 
         values.append(v)
         if len(labels) >= 8:
             break
-    if len(labels) >= 3:
+    if len(labels) >= 2:
         ctype = "line" if any(k in raw.lower() for k in ("trend", "over time", "line chart", "growth", "monthly", "quarterly")) else (
             "pie" if any(k in raw.lower() for k in ("pie chart", "donut", "share", "breakdown", "distribution")) else "bar"
         )
@@ -2816,8 +2816,16 @@ def _extract_markdown_sections(text: str, draft_slides: list[dict[str, Any]]) ->
     return sections
 
 
-def _build_contextual_chart(topic: str, full_text: str, tables: list[dict[str, Any]], theme: str) -> dict[str, Any]:
-    """Build a topic-grounded quantitative chart (from real parsed tables, inline numbers, OR verified domain metrics)."""
+def _build_contextual_chart(
+    topic: str,
+    full_text: str,
+    tables: list[dict[str, Any]],
+    theme: str,
+    *,
+    allow_synthetic_fallback: bool = True,
+) -> dict[str, Any] | None:
+    """Build a topic-grounded quantitative chart (from real parsed tables or inline numbers).
+    When allow_synthetic_fallback=False (standalone CHART export), returns None instead of fabricating demo data."""
     for tbl in tables:
         c = _chart_from_table(tbl, f"{topic[:58]} — Data Analysis", prompt_hint=topic)
         if c:
@@ -2826,8 +2834,8 @@ def _build_contextual_chart(topic: str, full_text: str, tables: list[dict[str, A
     inline_c = _extract_inline_series(f"{topic}\n{full_text}", topic, theme)
     if inline_c:
         return inline_c
-    low = f"{topic} {full_text}".lower()
-    if mentions_jelsi_capabilities(low) or ("local" in low and ("cloud" in low or "data center" in low or "datacenter" in low)):
+    topic_low = (topic or "").lower()
+    if mentions_jelsi_capabilities(topic_low):
         return {
             "chart_type": "grouped_bar",
             "title": "jelSI Local Mesh vs. Cloud Data-Center AI (Capability Index)",
@@ -2840,6 +2848,8 @@ def _build_contextual_chart(topic: str, full_text: str, tables: list[dict[str, A
             "unit": "%",
             "theme": theme,
         }
+    if not allow_synthetic_fallback:
+        return None
     return {
         "chart_type": "bar",
         "title": f"{topic[:54]} — Key Evaluation Scores",
@@ -3059,7 +3069,13 @@ def _enforce_blueprint_quality(
 ) -> dict[str, Any]:
     """Deterministic post-planner quality gate across ALL 6 formats (pptx, docx, pdf, xlsx, chart, diagram):
     rescues malformed LLM JSON, strips placeholder text, preserves real tables/numbers/steps, and enforces visuals!"""
-    ctx_chart = _build_contextual_chart(clean_topic, full_text, tables, theme)
+    ctx_chart = _build_contextual_chart(
+        clean_topic,
+        full_text,
+        tables,
+        theme,
+        allow_synthetic_fallback=(clean_fmt != "chart"),
+    )
     ctx_diagram = _build_contextual_diagram(clean_topic, full_text, theme)
 
     if clean_fmt == "chart":
@@ -3073,6 +3089,11 @@ def _enforce_blueprint_quality(
                     has_valid_vals = True
                     break
         if len(labels) < 2 or not has_valid_vals:
+            if ctx_chart is None:
+                raise ValueError(
+                    "Cannot generate chart: no verified numerical data was found in the response or sources. "
+                    "Provide a data table or enable Online Mode to retrieve verified figures first."
+                )
             return dict(ctx_chart)
         out_c = dict(inner)
         out_c.setdefault("title", clean_topic)
@@ -3733,11 +3754,22 @@ def plan_document_blueprint(
 
     # Deterministic executive fallback (uses real parsed chat draft sections/slides, domain comparison tables, charts & diagrams!)
     vis_theme = "light" if clean_fmt in ("docx", "pdf") else theme
-    sample_chart = _build_contextual_chart(clean_topic, combined_source, tables, vis_theme)
+    sample_chart = _build_contextual_chart(
+        clean_topic,
+        combined_source,
+        tables,
+        vis_theme,
+        allow_synthetic_fallback=(clean_fmt != "chart"),
+    )
     sample_diagram = _build_contextual_diagram(clean_topic, combined_source, vis_theme)
     sample_table = _build_domain_comparison_table(clean_topic, combined_source, tables)
 
     if clean_fmt == "chart":
+        if sample_chart is None:
+            raise ValueError(
+                "Cannot generate chart: no verified numerical data was found in the response or sources. "
+                "Provide a data table or enable Online Mode to retrieve verified figures first."
+            )
         return sample_chart
     if clean_fmt == "diagram":
         return sample_diagram

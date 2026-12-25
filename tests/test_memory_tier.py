@@ -313,3 +313,30 @@ def test_v130_unified_versioning_and_ui_wiring():
         "/api/system/scaling-ladder",
     ):
         assert endpoint in js, f"Missing API wiring {endpoint} in app.js"
+
+
+def test_v131_lora_model_compatibility_and_no_fake_chart_fallback():
+    """Verify incompatible LoRAs are rejected cleanly on model switch and chart fallback never fabricates unrelated demo data."""
+    from jellm.core.doc_studio import _build_contextual_chart
+    from jellm.core.engine import is_lora_compatible_with_model
+
+    ok_match, _ = is_lora_compatible_with_model("Qwen3-4B-Q4_K_M.gguf", "qwen3_4b_grounded.gguf")
+    assert ok_match is True
+
+    ok_size_mismatch, reason = is_lora_compatible_with_model("Qwen3-8B-IQ4_XS.gguf", "qwen3_4b_grounded.gguf")
+    assert ok_size_mismatch is False
+    assert "4b" in reason.lower() and "8b" in reason.lower()
+
+    ok_fam_mismatch, _ = is_lora_compatible_with_model("phi-4-14b-Q4_K_M.gguf", "qwen3_4b_grounded.gguf")
+    assert ok_fam_mismatch is False
+
+    # Error draft containing the word "Local" must NEVER trigger the jelSI Local Mesh vs Cloud demo chart
+    err_draft = "[Local AI engine paused: failed to load lora adapter]"
+    chart = _build_contextual_chart(
+        "average annual income versus average cost of living in the US over the last 100 years",
+        err_draft,
+        [],
+        "dark",
+        allow_synthetic_fallback=False,
+    )
+    assert chart is None
