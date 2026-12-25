@@ -1211,12 +1211,18 @@ class JeLLMApp:
                 clean_prompt,
                 re.IGNORECASE,
             ))
+            _IS_PURE_DRAFT = bool(re.match(
+                r"^\s*(?:draft|write|compose)\s+(?:a|an|me\s+a)?\s*(?:(?:short|quick|warm|polite|cheerful|firm|friendly|brief|casual|professional)\s*,?\s*)*(?:email|text(?:\s+message)?|sms|message|letter|note|invite|invitation)\b",
+                clean_prompt,
+                re.IGNORECASE,
+            ))
             auto_web_ok = (
                 bool(inet_cfg.get("auto_search", False))
                 and not suppress_auto_web
                 and not is_jelsi_internal_query(clean_prompt)
                 and not _IS_REFERENTIAL_FOLLOWUP
                 and not _IS_CONCEPTUAL_OR_FORMAT
+                and not _IS_PURE_DRAFT
                 and bool(_NEEDS_WEB_RE.search(clean_prompt))
             )
             wants_web = use_web or auto_web_ok

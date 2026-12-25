@@ -371,8 +371,10 @@ def detect_response_truncation(text: str) -> dict[str, Any]:
     if re.search(r"[,;:\-\(]$", last) and not last.endswith("---"):
         return {"truncated": True, "reason": "ended mid-clause"}
 
-    # 4. Response ending without terminal punctuation (and not a heading, complete table row, or closing XML/HTML tag like </jelSI>)
-    if len(raw) >= 180 and not last.startswith(("#", "|", "```")) and not re.search(r"[.!?\"'\)\]\*`>]$", last):
+    # 4. Response ending without terminal punctuation (allow headings, tables, code fences, emojis, and email sign-offs)
+    _ends_emoji = bool(last) and ord(last[-1]) >= 0x2600
+    _is_signoff = len(last) <= 32 and len(lines) >= 2 and bool(re.search(r"[,.!?]$", lines[-2].strip()))
+    if len(raw) >= 180 and not last.startswith(("#", "|", "```")) and not _ends_emoji and not _is_signoff and not re.search(r"[.!?\"'\)\]\*`>]$", last):
         return {"truncated": True, "reason": "ended mid-sentence"}
 
     return {"truncated": False, "reason": ""}
