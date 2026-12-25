@@ -1225,11 +1225,14 @@ class WebGateway:
             "in", "on", "of", "about", "cite", "real", "urls", "url", "links", "sources",
             "advisory", "advisories", "flaws", "bugs", "known", "critical", "high", "list",
             "give", "me", "show", "find", "any", "or", "and", "with", "details", "summary",
+            "cvss", "score", "scores", "nvd", "mitre", "severity", "impact", "patch", "patches",
+            "fix", "fixes", "affected", "version", "versions", "mitigation", "remediation",
+            "report", "table", "chart", "explain", "tell", "please", "from", "last", "past",
         }
         toks = [t for t in re.findall(r"[A-Za-z0-9][A-Za-z0-9._+-]*", query) if t.lower() not in _CVE_FILLER and len(t) >= 2]
         if not toks:
             return []
-        kw = " ".join(toks[:3])
+        kw = " ".join(toks[:2])
         now_utc = datetime.now(timezone.utc)
         start_utc = now_utc - timedelta(days=115)
         params = urllib.parse.urlencode({
@@ -1242,41 +1245,71 @@ class WebGateway:
         try:
             self._assert_allowed(internet_cfg, url)
             req = urllib.request.Request(url, headers={"User-Agent": "jelSI/1.3 (local-desktop)"})
-            with urllib.request.urlopen(req, timeout=10) as resp:
+            with urllib.request.urlopen(req, timeout=6) as resp:
                 data = json.loads(resp.read(1_500_000).decode("utf-8", errors="ignore"))
             vulns = data.get("vulnerabilities") or []
-            if not vulns:
-                return []
-            # Sort newest first
-            vulns = sorted(vulns, key=lambda v: str((v.get("cve") or {}).get("published", "")), reverse=True)[:6]
-            lines = [f"Official NIST NVD CVE Records matching '{kw}' (last 115 days, verified live):"]
-            out: list[dict[str, str]] = []
-            for item in vulns:
-                cve = item.get("cve") or {}
-                cid = str(cve.get("id") or "").strip()
-                pub = str(cve.get("published") or "")[:10]
-                descs = cve.get("descriptions") or []
-                desc = next((str(d.get("value", "")) for d in descs if d.get("lang") == "en"), "")
-                metrics = cve.get("metrics") or {}
-                score = "N/A"
-                for mkey in ("cvssMetricV31", "cvssMetricV40", "cvssMetricV30", "cvssMetricV2"):
-                    mlist = metrics.get(mkey) or []
-                    if mlist and isinstance(mlist[0], dict):
-                        cd = mlist[0].get("cvssData") or {}
-                        if cd.get("baseScore") is not None:
-                            score = f"{cd['baseScore']} ({cd.get('baseSeverity', '')})"
-                            break
-                nvd_url = f"https://nvd.nist.gov/vuln/detail/{cid}"
-                lines.append(f"- **{cid}** (Published {pub}, CVSS: {score}): {desc[:260]} — {nvd_url}")
-            out.append({
-                "title": f"Official NIST NVD CVE Feed — {kw} ({len(vulns)} recent records)",
-                "url": f"https://nvd.nist.gov/vuln/search/results?query={urllib.parse.quote_plus(kw)}",
-                "snippet": "\n".join(lines)[:2800],
-                "corroboration_status": "official_gov_telemetry",
-            })
-            return out
+            if vulns:
+                vulns = sorted(vulns, key=lambda v: str((v.get("cve") or {}).get("published", "")), reverse=True)[:6]
+                lines = [f"Official NIST NVD CVE Records matching '{kw}' (last 115 days, verified live):"]
+                for item in vulns:
+                    cve = item.get("cve") or {}
+                    cid = str(cve.get("id") or "").strip()
+                    pub = str(cve.get("published") or "")[:10]
+                    descs = cve.get("descriptions") or []
+                    desc = next((str(d.get("value", "")) for d in descs if d.get("lang") == "en"), "")
+                    metrics = cve.get("metrics") or {}
+                    score = "N/A"
+                    for mkey in ("cvssMetricV31", "cvssMetricV40", "cvssMetricV30", "cvssMetricV2"):
+                        mlist = metrics.get(mkey) or []
+                        if mlist and isinstance(mlist[0], dict):
+                            cd = mlist[0].get("cvssData") or {}
+                            if cd.get("baseScore") is not None:
+                                score = f"{cd['baseScore']} ({cd.get('baseSeverity', '')})"
+                                break
+                    nvd_url = f"https://nvd.nist.gov/vuln/detail/{cid}"
+                    lines.append(f"- **{cid}** (Published {pub}, CVSS: {score}): {desc[:260]} — {nvd_url}")
+                return [{
+                    "title": f"Official NIST NVD CVE Feed — {kw} ({len(vulns)} recent records)",
+                    "url": f"https://nvd.nist.gov/vuln/search/results?query={urllib.parse.quote_plus(kw)}",
+                    "snippet": "\n".join(lines)[:2800],
+                    "corroboration_status": "official_gov_telemetry",
+                }]
         except Exception:
-            return []
+            pass
+
+        # Fast 0.3s fallback: Official GitHub Security Advisories Database (zero API key, live CVE + GHSA + CVSS)
+        try:
+            gh_pkg = toks[0].lower()
+            gh_url = f"https://api.github.com/advisories?affects={urllib.parse.quote_plus(gh_pkg)}&per_page=6"
+            self._assert_allowed(internet_cfg, gh_url)
+            req = urllib.request.Request(
+                gh_url,
+                headers={"User-Agent": "jelSI/1.3 (local-desktop)", "Accept": "application/vnd.github+json"},
+            )
+            with urllib.request.urlopen(req, timeout=8) as resp:
+                advs = json.loads(resp.read(1_000_000).decode("utf-8", errors="ignore"))
+            if isinstance(advs, list) and advs:
+                lines = [f"Official GitHub Security Advisory Database (GHSA / CVE) records affecting '{gh_pkg}' (verified live):"]
+                for a in advs[:6]:
+                    cve_id = str(a.get("cve_id") or a.get("ghsa_id") or "").strip()
+                    ghsa_id = str(a.get("ghsa_id") or "").strip()
+                    pub = str(a.get("published_at") or "")[:10]
+                    sev = str(a.get("severity") or "unknown").upper()
+                    cvss_sc = ((a.get("cvss") or {}).get("score"))
+                    cvss_txt = f"{cvss_sc} ({sev})" if cvss_sc is not None else sev
+                    summ = str(a.get("summary") or "").strip()[:220]
+                    html_u = str(a.get("html_url") or f"https://github.com/advisories/{ghsa_id}")
+                    nvd_u = f" | https://nvd.nist.gov/vuln/detail/{cve_id}" if cve_id.startswith("CVE-") else ""
+                    lines.append(f"- **{cve_id}** ({ghsa_id}, Published {pub}, CVSS: {cvss_txt}): {summ} — {html_u}{nvd_u}")
+                return [{
+                    "title": f"Official GitHub Security Advisories (CVE/GHSA) — {gh_pkg} ({len(advs[:6])} recent records)",
+                    "url": f"https://github.com/advisories?query={urllib.parse.quote_plus(gh_pkg)}",
+                    "snippet": "\n".join(lines)[:2800],
+                    "corroboration_status": "official_advisory_db",
+                }]
+        except Exception:
+            pass
+        return []
 
     @staticmethod
     def _distill_search_query(query: str) -> str:
