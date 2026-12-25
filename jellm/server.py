@@ -2962,6 +2962,26 @@ def create_starlette_app(jellm: JeLLMApp | None = None) -> Starlette:
                 else:
                     raw_reply = warn_md + raw_reply
 
+            # Ungrounded CVE Hallucination Guard: warn if the model cites CVE IDs not present in prompt/web/citations!
+            _reply_cves = sorted(set(re.findall(r"\bCVE-20\d{2}-\d{4,7}\b", raw_reply, re.IGNORECASE)))
+            if _reply_cves:
+                _grounded_blob = (
+                    prompt + "\n"
+                    + "\n".join(str(w.get("title", "")) + " " + str(w.get("snippet", "")) + " " + str(w.get("url", "")) for w in (prep.get("web_sources") or []))
+                    + "\n".join(str(c.get("content", "")) for c in (prep.get("citations") or []))
+                ).upper()
+                _unverified_cves = [c for c in _reply_cves if c.upper() not in _grounded_blob]
+                if _unverified_cves:
+                    cve_warn = (
+                        f"> **⚠️ Unverified CVE Notice:** The following CVE ID(s) were NOT present in the retrieved live sources or mounted knowledge packs "
+                        f"and may be unverified model guesses: `{', '.join(_unverified_cves[:6])}`. Verify directly at https://nvd.nist.gov/ before acting.\n\n"
+                    )
+                    if raw_reply.startswith("<think>") and "</think>" in raw_reply.lower():
+                        idx_end = raw_reply.lower().find("</think>") + len("</think>")
+                        raw_reply = raw_reply[:idx_end] + "\n\n" + cve_warn + raw_reply[idx_end:].lstrip()
+                    else:
+                        raw_reply = cve_warn + raw_reply
+
             # Automatic Inline Document & Chart Generation (Claude / Gemini inline artifact + preview UX!)
             # Never auto-generate an inline deliverable on stream errors, timeouts, fabricated tables, or missing-data refusals!
             _is_err_reply = bool(re.match(r"^\s*(?:\[(?:Stream\s+error|Error|Local\s+AI\s+engine\s+paused):|\(Stopped\s+before)", vis_answer_pre, re.IGNORECASE))
@@ -3045,9 +3065,13 @@ def create_starlette_app(jellm: JeLLMApp | None = None) -> Starlette:
                             "chart_spec": c_spec,
                             "prompt": prompt,
                         }
-                        # Strip raw <graphic ...>...</graphic> XML pseudo-code when a real SVG deliverable was generated!
+                        # Strip raw <graphic ...>...</graphic> XML pseudo-code & external quickchart.io links when a real SVG deliverable was generated!
                         if re.search(r"<graphic\b[^>]*>[\s\S]*?</graphic>", raw_reply, re.IGNORECASE):
                             raw_reply = re.sub(r"<graphic\b[^>]*>[\s\S]*?</graphic>", "", raw_reply, flags=re.IGNORECASE).strip()
+                            vis_answer = re.sub(r"^<think>[\s\S]*?</think>\s*", "", raw_reply, flags=re.IGNORECASE).strip()
+                        if re.search(r"https?://(?:quickchart\.io|chart\.googleapis\.com)/", raw_reply, re.IGNORECASE):
+                            raw_reply = re.sub(r"```markdown[\s\S]*?https?://(?:quickchart\.io|chart\.googleapis\.com)/[\s\S]*?```", "", raw_reply, flags=re.IGNORECASE).strip()
+                            raw_reply = re.sub(r"!\[[^\]]*\]\(https?://(?:quickchart\.io|chart\.googleapis\.com)/[^)]+\)", "", raw_reply, flags=re.IGNORECASE).strip()
                             vis_answer = re.sub(r"^<think>[\s\S]*?</think>\s*", "", raw_reply, flags=re.IGNORECASE).strip()
                         # Never leave an empty chat bubble above a successfully generated visual/document!
                         if len(vis_answer) < 15:

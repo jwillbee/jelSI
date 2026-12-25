@@ -17,6 +17,7 @@ Provides frontier-grade local web search & scraping with zero mandatory API keys
 """
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
 import hashlib
 import html
 import json
@@ -1073,7 +1074,7 @@ class WebGateway:
             url = f"https://fred.stlouisfed.org/graph/fredgraph.csv?id={fid}"
             self._assert_allowed(internet_cfg, url)
             req = urllib.request.Request(url, headers={"User-Agent": "jelSI/1.0 (local-desktop)"})
-            with urllib.request.urlopen(req, timeout=8) as resp:
+            with urllib.request.urlopen(req, timeout=5) as resp:
                 raw = resp.read(2_000_000).decode("utf-8", errors="ignore")
             by_yr: dict[int, list[float]] = {}
             for ln in raw.splitlines()[1:]:
@@ -1101,7 +1102,7 @@ class WebGateway:
                     continue
 
         if not series_data:
-            return []
+            return self._fetch_bls_economics(q, internet_cfg)
 
         all_years = sorted({y for _, _, _, d in series_data for y in d.keys()})
         if not all_years:
@@ -1158,6 +1159,124 @@ class WebGateway:
             "url": f"https://fred.stlouisfed.org/series/{series_data[0][0]}",
             "snippet": snippet[:2800],
         }]
+
+    def _fetch_bls_economics(self, query: str, internet_cfg: dict[str, Any]) -> list[dict[str, str]]:
+        """Fast zero-key fallback to official US Bureau of Labor Statistics Public API v2 (UNRATE, CPI, Wages)."""
+        ql = (query or "").lower()
+        bls_catalog = [
+            (r"\b(unemployment|jobless)\b", "LNS14000000", "US Unemployment Rate (%)"),
+            (r"\b(cost\s+of\s+living|cpi|inflation|consumer\s+price)\b", "CUSR0000SA0", "US Consumer Price Index CPI-U"),
+            (r"\b(salary|salaries|wage|wages|income|earnings|hourly)\b", "CES0500000003", "US Avg Hourly Earnings ($)"),
+        ]
+        matched = [(sid, name) for pat, sid, name in bls_catalog if re.search(pat, ql, re.IGNORECASE)]
+        if not matched:
+            return []
+        cur_yr = datetime.now().year
+        start_yr = max(cur_yr - 8, 2018) if re.search(r"\b(2020|covid|pandemic|peak|history|historical|compare|last\s+\d+)\b", ql) else max(cur_yr - 2, 2023)
+        out: list[dict[str, str]] = []
+        for sid, name in matched[:2]:
+            url = f"https://api.bls.gov/publicAPI/v2/timeseries/data/{sid}?startyear={start_yr}&endyear={cur_yr}"
+            try:
+                self._assert_allowed(internet_cfg, url)
+                req = urllib.request.Request(url, headers={"User-Agent": "jelSI/1.3 (local-desktop)"})
+                with urllib.request.urlopen(req, timeout=8) as resp:
+                    data = json.loads(resp.read(1_000_000).decode("utf-8", errors="ignore"))
+                pts = (((data.get("Results") or {}).get("series") or [{}])[0].get("data") or [])
+                if not pts:
+                    continue
+                latest = pts[0]
+                lines = [
+                    f"Official US Bureau of Labor Statistics ({sid}) — {name}",
+                    f"Latest Published Value: {latest.get('periodName', '')} {latest.get('year', '')} = {latest.get('value', '')}",
+                ]
+                # Include peak/notable historical points if requested (e.g. 2020 COVID peak)
+                by_yr: dict[str, list[tuple[str, float]]] = {}
+                for p in pts:
+                    try:
+                        by_yr.setdefault(str(p.get("year", "")), []).append((str(p.get("periodName", "")), float(p.get("value"))))
+                    except (TypeError, ValueError):
+                        continue
+                lines.append("\n| Year | Latest / Avg | Peak Month |")
+                lines.append("|---|---|---|")
+                for yr in sorted(by_yr.keys(), reverse=True)[:8]:
+                    vals = by_yr[yr]
+                    avg_v = round(sum(v for _, v in vals) / len(vals), 2)
+                    pk_m, pk_v = max(vals, key=lambda x: x[1])
+                    lines.append(f"| {yr} | {vals[0][0]}: {vals[0][1]} (avg {avg_v}) | {pk_m}: {pk_v} |")
+                out.append({
+                    "title": f"Official US Bureau of Labor Statistics — {name} ({sid})",
+                    "url": f"https://data.bls.gov/timeseries/{sid}",
+                    "snippet": "\n".join(lines)[:2400],
+                    "corroboration_status": "official_gov_telemetry",
+                })
+            except Exception:
+                continue
+        return out
+
+    def _fetch_nvd_cves(self, query: str, internet_cfg: dict[str, Any]) -> list[dict[str, str]]:
+        """Zero-key official NIST NVD API v2 lookup for recent CVEs & security advisories."""
+        ql = (query or "").lower()
+        if not re.search(r"\b(cve|cves|vulnerabilit(?:y|ies)|security\s+advisor(?:y|ies)|zero[- ]day|flaws?\s+disclosed)\b", ql):
+            return []
+        # Extract target product/software token cleanly (strip generic security/question filler)
+        _CVE_FILLER = {
+            "what", "are", "the", "most", "recent", "latest", "new", "current", "security",
+            "vulnerability", "vulnerabilities", "cve", "cves", "disclosed", "published", "for",
+            "in", "on", "of", "about", "cite", "real", "urls", "url", "links", "sources",
+            "advisory", "advisories", "flaws", "bugs", "known", "critical", "high", "list",
+            "give", "me", "show", "find", "any", "or", "and", "with", "details", "summary",
+        }
+        toks = [t for t in re.findall(r"[A-Za-z0-9][A-Za-z0-9._+-]*", query) if t.lower() not in _CVE_FILLER and len(t) >= 2]
+        if not toks:
+            return []
+        kw = " ".join(toks[:3])
+        now_utc = datetime.now(timezone.utc)
+        start_utc = now_utc - timedelta(days=115)
+        params = urllib.parse.urlencode({
+            "keywordSearch": kw,
+            "pubStartDate": start_utc.strftime("%Y-%m-%dT00:00:00.000"),
+            "pubEndDate": now_utc.strftime("%Y-%m-%dT23:59:59.000"),
+            "resultsPerPage": "8",
+        })
+        url = f"https://services.nvd.nist.gov/rest/json/cves/2.0?{params}"
+        try:
+            self._assert_allowed(internet_cfg, url)
+            req = urllib.request.Request(url, headers={"User-Agent": "jelSI/1.3 (local-desktop)"})
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                data = json.loads(resp.read(1_500_000).decode("utf-8", errors="ignore"))
+            vulns = data.get("vulnerabilities") or []
+            if not vulns:
+                return []
+            # Sort newest first
+            vulns = sorted(vulns, key=lambda v: str((v.get("cve") or {}).get("published", "")), reverse=True)[:6]
+            lines = [f"Official NIST NVD CVE Records matching '{kw}' (last 115 days, verified live):"]
+            out: list[dict[str, str]] = []
+            for item in vulns:
+                cve = item.get("cve") or {}
+                cid = str(cve.get("id") or "").strip()
+                pub = str(cve.get("published") or "")[:10]
+                descs = cve.get("descriptions") or []
+                desc = next((str(d.get("value", "")) for d in descs if d.get("lang") == "en"), "")
+                metrics = cve.get("metrics") or {}
+                score = "N/A"
+                for mkey in ("cvssMetricV31", "cvssMetricV40", "cvssMetricV30", "cvssMetricV2"):
+                    mlist = metrics.get(mkey) or []
+                    if mlist and isinstance(mlist[0], dict):
+                        cd = mlist[0].get("cvssData") or {}
+                        if cd.get("baseScore") is not None:
+                            score = f"{cd['baseScore']} ({cd.get('baseSeverity', '')})"
+                            break
+                nvd_url = f"https://nvd.nist.gov/vuln/detail/{cid}"
+                lines.append(f"- **{cid}** (Published {pub}, CVSS: {score}): {desc[:260]} — {nvd_url}")
+            out.append({
+                "title": f"Official NIST NVD CVE Feed — {kw} ({len(vulns)} recent records)",
+                "url": f"https://nvd.nist.gov/vuln/search/results?query={urllib.parse.quote_plus(kw)}",
+                "snippet": "\n".join(lines)[:2800],
+                "corroboration_status": "official_gov_telemetry",
+            })
+            return out
+        except Exception:
+            return []
 
     @staticmethod
     def _distill_search_query(query: str) -> str:
@@ -1560,11 +1679,21 @@ class WebGateway:
             self.cache.put("search", f"{clean_query.lower()}|{limit}", results[:limit], ttl_sec=min(ttl_sec, 900))
             return results[:limit]
 
-        # 1B. Live official Federal Reserve Economic Data (FRED) historical time-series (zero API key)
+        # 1B. Live official Federal Reserve Economic Data (FRED) / BLS historical time-series (zero API key)
         try:
             fred_hits = self._fetch_fred_economics(clean_query, internet_cfg)
             if fred_hits:
                 results.extend(fred_hits)
+                self.cache.put("search", f"{clean_query.lower()}|{limit}", results[:limit], ttl_sec=min(ttl_sec, 1800))
+                return results[:limit]
+        except Exception:
+            pass
+
+        # 1C. Live official NIST NVD CVE records for software vulnerability/advisory queries (zero API key)
+        try:
+            nvd_hits = self._fetch_nvd_cves(clean_query, internet_cfg)
+            if nvd_hits:
+                results.extend(nvd_hits)
                 self.cache.put("search", f"{clean_query.lower()}|{limit}", results[:limit], ttl_sec=min(ttl_sec, 1800))
                 return results[:limit]
         except Exception:

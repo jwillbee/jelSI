@@ -360,3 +360,30 @@ def test_real_world_web_query_location_and_entity_extraction_contracts():
         "create a chart displaying the average annual income versus average cost of living (by dollar amount) in the US over the last 100 years"
     )
     assert "displaying" not in [e.lower() for e in ents]
+
+
+def test_sse_ungrounded_cve_hallucination_guard(tmp_path: Path):
+    """Verify fabricated CVE IDs not present in prompt/web/citations trigger an explicit Unverified CVE Notice."""
+    core, srv, th, base = _start_live_server(tmp_path)
+    core.start_configured_engine = lambda: True  # type: ignore[method-assign]
+    core.engine.is_running = lambda: True  # type: ignore[method-assign]
+    core.engine._active_model = "Qwen3-4B-Q4_K_M.gguf"
+
+    def _fake_cve_hallucination(*args, **kwargs):
+        yield "Recent OpenSSL flaws include CVE-2026-34567 (CVSS 9.8) and CVE-2026-34568 (CVSS 9.9)."
+
+    core.engine.chat_completion_stream = _fake_cve_hallucination  # type: ignore[method-assign]
+    try:
+        st, conv = _http_json("POST", f"{base}/api/conversations", {"title": "CVE Guard"})
+        assert st == 200
+        sse = _stream_sse(
+            f"{base}/api/chat/stream",
+            {"conv_id": conv["id"], "message": "What are the latest OpenSSL vulnerabilities?"},
+        )
+        content = sse["done"]["assistant_message"]["content"]
+        assert "Unverified CVE Notice" in content
+        assert "CVE-2026-34567" in content
+    finally:
+        srv.should_exit = True
+        th.join(timeout=3)
+        core.shutdown()
