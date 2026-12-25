@@ -1184,11 +1184,12 @@ class JeLLMApp:
             # (If a non-web turn turns out to need live data and emits DATA_UNAVAILABLE, our automatic web-retry catches it.)
             _NEEDS_WEB_RE = re.compile(
                 r"\b(weather|forecast|surf(?:ing)?|swell|wave|tide|tides|buoy|temperature|wind|storm|hurricane|"
-                r"tomorrow|this\s+weekend|tonight|latest|current|currently|recent|news|breaking|right\s+now|"
+                r"tomorrow|this\s+weekend|tonight|latest|newest|current|currently|recent|news|breaking|right\s+now|"
                 r"today'?s\s+(?:weather|news|price|score|forecast|date|market|headlines)|"
-                r"2025|2026|stock\s+price|share\s+price|crypto|bitcoin|exchange\s+rate|score|who\s+won|election|"
+                r"2025|2026|2027|cve|cves|vulnerabilit(?:y|ies)|security\s+advisor(?:y|ies)|zero[- ]day|"
+                r"stock\s+price|share\s+price|crypto|bitcoin|exchange\s+rate|score|who\s+won|election|"
                 r"average\s+(?:annual\s+)?(?:salary|income|wage|cost\s+of\s+living)|cost\s+of\s+living|median\s+(?:income|home|house|salary)|"
-                r"cpi|inflation|gdp|unemployment|mortgage\s+rate|fed\s+funds|census|bls|fred|by\s+decade|last\s+\d+\s+years|"
+                r"cpi|inflation|gdp|unemployment|mortgage\s+rate|fed\s+funds|federal\s+funds|interest\s+rate|census|bls|fred|by\s+decade|last\s+\d+\s+years|"
                 r"historical\s+(?:data|weather|tide|price|salary|statistics)|statistics|search\s+the\s+web|look\s+up|find\s+online|"
                 r"casualties|deaths|injuries|killed|wounded|civil\s+war|world\s+war|major\s+[\w.\s]{0,20}battles?|timeline\s+of)\b",
                 re.IGNORECASE,
