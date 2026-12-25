@@ -1220,16 +1220,31 @@ class WebGateway:
             return []
         # Extract target product/software token cleanly (strip generic security/question filler)
         _CVE_FILLER = {
-            "what", "are", "the", "most", "recent", "latest", "new", "current", "security",
+            "what", "are", "the", "most", "recent", "latest", "newest", "new", "current", "security",
             "vulnerability", "vulnerabilities", "cve", "cves", "disclosed", "published", "for",
             "in", "on", "of", "about", "cite", "real", "urls", "url", "links", "sources",
             "advisory", "advisories", "flaws", "bugs", "known", "critical", "high", "list",
             "give", "me", "show", "find", "any", "or", "and", "with", "details", "summary",
             "cvss", "score", "scores", "nvd", "mitre", "severity", "impact", "patch", "patches",
-            "fix", "fixes", "affected", "version", "versions", "mitigation", "remediation",
+            "fix", "fixes", "affected", "affecting", "impacting", "targeting", "hitting",
+            "version", "versions", "mitigation", "remediation", "include", "including", "ids", "id",
             "report", "table", "chart", "explain", "tell", "please", "from", "last", "past",
         }
-        toks = [t for t in re.findall(r"[A-Za-z0-9][A-Za-z0-9._+-]*", query) if t.lower() not in _CVE_FILLER and len(t) >= 2]
+        # Structural product extraction: prefer explicit target right after "for/affecting/impacting/in <Product>"
+        m_prod = re.search(
+            r"\b(?:for|affecting|impacting|targeting|hitting|in)\s+([A-Za-z][A-Za-z0-9._+-]{1,32})(?:\s+([A-Za-z0-9._+-]{2,24}))?",
+            query,
+            re.IGNORECASE,
+        )
+        prod_cands: list[str] = []
+        if m_prod:
+            p1 = m_prod.group(1)
+            if p1 and p1.lower() not in _CVE_FILLER:
+                prod_cands.append(p1)
+                p2 = m_prod.group(2)
+                if p2 and p2.lower() not in _CVE_FILLER and not p2.lower().startswith(("with", "and", "or")):
+                    prod_cands.append(p2)
+        toks = prod_cands or [t for t in re.findall(r"[A-Za-z0-9][A-Za-z0-9._+-]*", query) if t.lower() not in _CVE_FILLER and len(t) >= 2]
         if not toks:
             return []
         kw = " ".join(toks[:2])
