@@ -91,6 +91,7 @@ from .core.engine import LlamaServerEngine, resolve_compatible_draft_model
 from .core.guardrails import GuardrailEngine, sanitize_untrusted_attachment
 from .core.local_sandbox import (
     build_sandbox_code_prompt,
+    format_sandbox_stdout,
     needs_math_sandbox,
     run_sandbox_with_repair,
     run_sandboxed_python,
@@ -2493,13 +2494,14 @@ def create_starlette_app(jellm: JeLLMApp | None = None) -> Starlette:
                                         max_tokens=480,
                                     )
                                     if sb.get("ok") and sb.get("stdout"):
-                                        sandbox_verified = sb["stdout"].strip()
+                                        sandbox_verified = format_sandbox_stdout(sb["stdout"].strip(), prep["clean_prompt"])
                                         _jellm_log().info("Local Math/Data Sandbox verified result: %s", sandbox_verified[:120])
                                         run_msgs[-1]["content"] = (
                                             "LOCAL OFFLINE MATH SANDBOX VERIFICATION:\n"
                                             f"Exact deterministic Python calculation output: {sandbox_verified}\n"
                                             "Trust this exact computed value, verify it aligns with the question, "
-                                            "and state the exact value clearly in plain form (e.g., 2/11) in your concise final answer.\n\n"
+                                            "and state the exact value clearly in the requested format (e.g., $1,498.88 for currency, "
+                                            "48.04% for percentages, or 2/11 for reduced fractions) in your concise final answer.\n\n"
                                             + run_msgs[-1]["content"]
                                         )
                                         if not deep_think:

@@ -249,6 +249,58 @@ def run_sandbox_with_repair(
     return {**sb2, "tps": float(r_res.get("tokens_per_sec", tps) or tps), "repaired": True}
 
 
+_WANTS_EXACT_FRACTION_RE = re.compile(
+    r"\b(reduced fraction|exact fraction|as a fraction|in fractional form|simplest form|probability)\b",
+    re.IGNORECASE,
+)
+_WANTS_DECIMAL_RE = re.compile(
+    r"(\$|€|£|\b(dollar|usd|currency|payment|interest|loan|mortgage|salary|cost|price|revenue|profit|margin|"
+    r"percent|percentage|growth|rate|ratio|decimal|purchasing power|inflation|cpi|cagr|roi|average|mean|median|"
+    r"standard deviation|variance|hours?|minutes?|seconds?|mb|gb|tb|km|miles?|meters?|feet|pounds?|kg)\b|%)",
+    re.IGNORECASE,
+)
+
+
+def format_sandbox_stdout(stdout: str, prompt: str = "") -> str:
+    """Normalize unwieldy Python Fraction output (e.g. 1233145028/822713 or 2450/51) into clean decimals.
+
+    Prevents compact local models from misreading huge rational numerators as dollar amounts
+    (e.g. misreading 1233145028/822713 as $1,233,145.03) or outputting raw fractions like 2450/51%.
+    """
+    text = (stdout or "").strip()
+    if not text or "/" not in text:
+        return text
+    wants_frac = bool(_WANTS_EXACT_FRACTION_RE.search(prompt or ""))
+    wants_dec = bool(_WANTS_DECIMAL_RE.search(prompt or ""))
+
+    def _repl(match: re.Match[str]) -> str:
+        num_s, den_s = match.group(1), match.group(2)
+        try:
+            num, den = int(num_s), int(den_s)
+            if den == 0:
+                return match.group(0)
+            val = num / den
+        except Exception:
+            return match.group(0)
+
+        # Keep clean small fractions (like 2/11 or 3/8) untouched when the prompt didn't ask for currency/percent
+        is_unwieldy = abs(num) > 999 or den > 25
+        if wants_frac and not is_unwieldy:
+            return match.group(0)
+        if not wants_dec and not is_unwieldy:
+            return match.group(0)
+
+        dec_2 = f"{val:,.2f}" if abs(val) >= 1 else f"{val:.6g}"
+        dec_4 = f"{val:.4f}" if abs(val) >= 1 else f"{val:.6g}"
+        if wants_dec and not wants_frac:
+            # Replace ugly raw fraction directly with human-readable decimal so the LLM never misreads the numerator
+            return f"{dec_2} (exact decimal: {dec_4})" if abs(val - round(val, 2)) > 1e-6 else dec_2
+        return f"{match.group(0)} (decimal: {dec_2})"
+
+    # Match standalone integer fractions like 1233145028/822713 or 2450/51 (avoiding dates like 2026/12/26)
+    return re.sub(r"(?<![/\d])-?(\d+)\s*/\s*(\d+)(?![/\d])", _repl, text)
+
+
 def needs_math_sandbox(prompt: str) -> bool:
     """Detect prompts where deterministic Python math/probability/combinatorics verification boosts accuracy."""
     p = (prompt or "").lower()
@@ -268,17 +320,19 @@ def needs_math_sandbox(prompt: str) -> bool:
         r"\bhow many\b.*\b(hours?|dollars?|megabytes?|mb|gb|ways|combinations|permutations|widgets?)\b",
         r"\btogether cost\b",
         r"\bpercent(age)?\b|\d+%",
-        r"\bexact (integer|number|value|probability|sum|product)\b",
+        r"\bexact (integer|number|value|probability|sum|product|dollar|monthly|total|amount|growth)\b",
         r"\bdice\b|\bcoin\b|\b(?:playing\s+cards?|deck\s+of\s+(?:52\s+)?cards?|draw(?:ing)?\s+(?:a\s+)?cards?)\b",
-        r"\bcompound interest\b|\bmodulo\b|\bremainder\b|\bprime\b",
+        r"\b(compound\s+interest|total\s+interest|monthly\s+payment|amortiz\w*|purchasing\s+power|growth\s+rate|cagr|roi|npv|irr)\b",
+        r"\bmodulo\b|\bremainder\b|\bprime\b",
         r"\bstandard\s+deviation\b|\bvariance\b|\bmedian\s+of\b|\bmean\s+of\b|\baverage\s+of\b|\bfactorial\b|\bfibonacci\b",
         r"\b(?:new|final|updated|remaining)\s+(?:total|balance|reserve|count|amount|score|tonnage|duration|cost|price|free\s+space|ram|points?)\b",
         r"\bhow\s+many\b.{0,45}\b(?:remain|left|now|pending|total|needed|exist|in\s+total)\b",
         r"\b(?:rises|increases|drops|decreases)\b.{0,35}\bper\s+hour\b",
+        r"\b(?:total|interest|payment|cost|price|savings|profit|margin)\b.{0,40}\b(?:over|for|across|after)\b.{0,20}\d+",
     )
     if any(re.search(t, p) for t in triggers):
         return True
-    if has_digit and re.search(r"\bcalculate\b", p):
+    if has_digit and re.search(r"\b(calculate|compute)\b", p):
         return True
     return False
 
@@ -309,7 +363,10 @@ def build_sandbox_code_prompt(
             "content": (
                 "You are jelSI's local calculation & data analysis planner. Write ONLY a short, self-contained Python script "
                 "(inside a ```python block) that computes the exact answer to the user's question and prints the exact result with `print(...)`. "
-                "Use `fractions.Fraction` for exact fractions and `itertools.product` for finite sample spaces (like dice/coins). "
+                "For currency, loans, payments, percentages, growth rates, or measurements, ALWAYS print clean decimal numbers "
+                "(e.g., `print(f'${val:,.2f}')` or `print(f'{pct:.2f}%')`) — NEVER print raw fractions for dollars or percentages. "
+                "Use `fractions.Fraction` ONLY when the question explicitly asks for a reduced/exact fraction or discrete probability, "
+                "and `itertools.product` for finite sample spaces (like dice/coins). "
                 "Only import from math, fractions, decimal, itertools, collections, statistics, csv, io, json, re, datetime."
                 + file_hint
                 + " No prose outside the code block."

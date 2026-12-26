@@ -387,3 +387,38 @@ def test_sse_ungrounded_cve_hallucination_guard(tmp_path: Path):
         srv.should_exit = True
         th.join(timeout=3)
         core.shutdown()
+
+
+def test_math_sandbox_fraction_normalization_and_triggers():
+    """Verify unwieldy Fraction outputs normalize to human decimals while probability fractions stay exact."""
+    from jellm.core.local_sandbox import format_sandbox_stdout, needs_math_sandbox
+
+    # Currency & percentage prompts must convert raw fractions into clean decimals
+    out_loan = format_sandbox_stdout(
+        "1233145028/822713",
+        "Calculate the exact monthly payment for a $250,000 30-year fixed loan at 6.0% annual interest.",
+    )
+    assert "1,498.88" in out_loan
+    assert "1233145028/822713" not in out_loan
+
+    out_pct = format_sandbox_stdout(
+        "East: 40%, West: 2450/51%",
+        "Compute the exact Q1-to-Q4 percentage growth for East (12.5 to 17.5) and West (10.2 to 15.1).",
+    )
+    assert "48.04" in out_pct
+    assert "2450/51" not in out_pct
+
+    # Explicit reduced fraction / probability prompts preserve clean small fractions
+    out_prob = format_sandbox_stdout(
+        "2/11",
+        "What is the exact probability as a reduced fraction of drawing two red cards?",
+    )
+    assert out_prob == "2/11"
+
+    # Dates must never be mangled
+    assert format_sandbox_stdout("2026/12/26", "What is the date?") == "2026/12/26"
+
+    # Follow-up financial questions trigger the math sandbox
+    assert needs_math_sandbox("What is the total interest paid over all 360 months on that loan?")
+    assert needs_math_sandbox("Compute the exact Q1-to-Q4 percentage growth for West (10.2 to 15.1).")
+    assert needs_math_sandbox("If prices rise by 15% over 4 years, what is the real purchasing power of $50,000?")
