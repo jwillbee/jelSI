@@ -476,3 +476,61 @@ def test_safe_latency_optimizations_option1_and_option2(tmp_path: Path):
     assert "implementation lines omitted from earlier turn" in trimmed[1]["content"]
     assert "implementation lines omitted from earlier turn" not in trimmed[3]["content"]
     assert "local step_10" in trimmed[3]["content"]
+
+
+def test_ui_sidebar_topbar_and_connect_api_contract(tmp_path: Path):
+    """Verify topbar model toggle removal, Collaborate -> Connect -> Cultivate nav order, and /api/connectors CRUD."""
+    html = (Path(__file__).resolve().parents[1] / "jellm" / "web" / "index.html").read_text(encoding="utf-8")
+    # 1. Topbar model switcher removed
+    assert 'id="btn-model-pill"' not in html
+    assert 'id="model-quick-popover"' not in html
+    # 2. Left sidebar order: Collaborate -> Connect -> Cultivate
+    idx_collab = html.index('<span class="nav-label">Collaborate</span>')
+    idx_connect = html.index('<span class="nav-label">Connect</span>')
+    idx_cultivate = html.index('<span class="nav-label">Cultivate</span>')
+    assert idx_collab < idx_connect < idx_cultivate
+    assert '<span class="nav-label">Knowledge Packs</span>' not in html
+    assert 'id="tab-connect"' in html
+    assert 'id="connect-search"' in html
+    assert 'id="connect-sort"' in html
+
+    # 3. Live /api/connectors API CRUD + secret masking
+    core, srv, th, base = _start_live_server(tmp_path)
+    try:
+        st, data = _http_json("GET", f"{base}/api/connectors")
+        assert st == 200
+        assert data["total_count"] >= 20
+        assert len(data["categories"]) >= 6
+
+        # Connect Gmail with a secret and verify secret is masked on readback
+        st, res = _http_json(
+            "POST",
+            f"{base}/api/connectors/gmail/connect",
+            {"config": {"account_email": "alice@gmail.com", "app_password": "super-secret-password-99"}},
+        )
+        assert st == 200 and res["ok"] is True
+        gmail = next(c for c in res["connectors"] if c["id"] == "gmail")
+        assert gmail["connected"] is True and gmail["enabled"] is True
+        assert gmail["config"]["account_email"] == "alice@gmail.com"
+        assert "super-secret-password-99" not in gmail["config"]["app_password"]
+        assert "••••" in gmail["config"]["app_password"]
+
+        # Test connection
+        st, tres = _http_json("POST", f"{base}/api/connectors/gmail/test", {})
+        assert st == 200 and tres["ok"] is True
+
+        # Toggle zero-key feed off and back on
+        st, toff = _http_json("POST", f"{base}/api/connectors/weather_openmeteo/toggle", {"enabled": False})
+        assert st == 200
+        w_off = next(c for c in toff["connectors"] if c["id"] == "weather_openmeteo")
+        assert w_off["enabled"] is False
+
+        # Disconnect Gmail
+        st, dres = _http_json("POST", f"{base}/api/connectors/gmail/disconnect", {})
+        assert st == 200
+        gmail_d = next(c for c in dres["connectors"] if c["id"] == "gmail")
+        assert gmail_d["connected"] is False
+    finally:
+        srv.should_exit = True
+        th.join(timeout=3)
+        core.shutdown()

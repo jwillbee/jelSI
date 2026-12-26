@@ -134,6 +134,8 @@
       probeAndSyncCluster(false);
       loadMeshModelRecommendation();
       loadWanInvites();
+    } else if (tabName === "connect") {
+      loadConnectors();
     } else if (tabName === "knowledge") {
       loadKpkgs();
       loadGroundingDocs();
@@ -230,8 +232,9 @@
     const cleanName = activeModel.replace(/\.gguf$/i, "").replace(/-Q\d.*$/i, "");
     const accel = eng.gpu_backend ? `${eng.gpu_backend}${eng.gpu_layers_active > 0 ? " GPU" : " CPU"}` : "Local";
 
-    $("#chat-active-model").textContent = `${cleanName} · ${accel}`;
-    $("#models-active-name").textContent = cleanName;
+    const activeModelEl = $("#chat-active-model");
+    if (activeModelEl) activeModelEl.textContent = `${cleanName} · ${accel}`;
+    if ($("#models-active-name")) $("#models-active-name").textContent = cleanName;
     $("#models-accel-badge").textContent = running ? `${accel} Accelerated` : "Hardware-Agnostic Auto";
     $("#models-engine-meta").textContent = running
       ? `Running ${activeModel} on port ${eng.port || 8421} · ${eng.gpu_layers_active > 0 ? "GPU offload active" : "CPU mode"}`
@@ -3705,8 +3708,9 @@
     const baseActions = [
       { label: "New Chat", sub: "Start a fresh conversation", run: () => startNewChat() },
       { label: "Open Collaborate (jelMesh)", sub: "Live NodeMap, connected devices, & shared mesh projects", run: () => switchTab("collaborate") },
+      { label: "Open Connect", sub: "Link email, cloud storage, AI models, news/weather feeds, & SOAR tools", run: () => switchTab("connect") },
       { label: "Create Document, Deck or Chart", sub: "Build .pptx, .docx, .xlsx, .pdf, charts & diagrams locally", run: () => openDocStudioModal("pptx") },
-      { label: "Open Knowledge Packs", sub: "Teach jelSI new topics, inspect, refresh, or import packs", run: () => switchTab("knowledge") },
+      { label: "Open Cultivate", sub: "Teach jelSI new topics, inspect, refresh, or import .kpkg packs", run: () => switchTab("knowledge") },
       { label: "Other AIs (Multi-LLM)", sub: "Connect Ollama, LM Studio, ChatGPT, or Gemini", run: () => switchTab("share") },
       { label: "Switch AI Models", sub: "Manage or download local GGUF models", run: () => switchTab("models") },
       { label: "Settings & Safety", sub: "Privacy, guardrails, math sandbox, and speed", run: () => switchTab("settings") },
@@ -6515,10 +6519,274 @@
     });
   }
 
+  /* ==================== CONNECT (Services & Live Data Feeds) ==================== */
+  const _connectState = {
+    categories: [],
+    connectors: [],
+    category: "all",
+    search: "",
+    sort: "featured",
+    activeId: null,
+  };
+
+  function _connectIconSvg(kind) {
+    const map = {
+      mail: '<path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/>',
+      calendar: '<rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>',
+      cloud: '<path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/>',
+      book: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>',
+      folder: '<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>',
+      sparkles: '<path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/>',
+      cpu: '<rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/>',
+      sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>',
+      rss: '<path d="M4 11a9 9 0 0 1 9 9"/><path d="M4 4a16 16 0 0 1 16 16"/><circle cx="5" cy="19" r="1"/>',
+      chart: '<line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/>',
+      shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',
+      zap: '<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>',
+      code: '<polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/>',
+      message: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+      server: '<rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/>',
+    };
+    const inner = map[kind] || '<path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/>';
+    return `<svg class="ic" viewBox="0 0 24 24">${inner}</svg>`;
+  }
+
+  function updateConnectBadges(connectedCount, totalCount) {
+    const badge = $("#nav-badge-connect");
+    if (badge) {
+      badge.textContent = String(connectedCount || 0);
+      badge.classList.toggle("is-zero", !connectedCount);
+    }
+    const sum = $("#connect-summary-count");
+    if (sum) sum.textContent = `${connectedCount || 0} of ${totalCount || 0} active`;
+  }
+
+  function renderConnectCategories() {
+    const bar = $("#connect-categories");
+    if (!bar) return;
+    bar.innerHTML = _connectState.categories
+      .map((cat) => {
+        const active = _connectState.category === cat.id ? " active" : "";
+        return `<button type="button" class="subtab-btn${active}" data-connect-cat="${esc(cat.id)}">${esc(cat.label)}</button>`;
+      })
+      .join("");
+  }
+
+  function renderConnectList() {
+    const host = $("#connect-list");
+    if (!host) return;
+    const q = (_connectState.search || "").trim().toLowerCase();
+    let list = _connectState.connectors.filter((c) => {
+      if (_connectState.category === "connected" && !(c.connected && c.enabled)) return false;
+      if (_connectState.category !== "all" && _connectState.category !== "connected" && c.category !== _connectState.category) return false;
+      if (!q) return true;
+      const hay = `${c.name} ${c.description} ${c.category_label} ${(c.capabilities || []).join(" ")}`.toLowerCase();
+      return hay.includes(q);
+    });
+
+    const sortBy = _connectState.sort || "featured";
+    list = [...list].sort((a, b) => {
+      if (sortBy === "connected") {
+        const ca = a.connected && a.enabled ? 0 : 1;
+        const cb = b.connected && b.enabled ? 0 : 1;
+        if (ca !== cb) return ca - cb;
+        return (a.featured_rank || 99) - (b.featured_rank || 99);
+      }
+      if (sortBy === "name") return a.name.localeCompare(b.name);
+      if (sortBy === "category") {
+        const cmp = a.category_label.localeCompare(b.category_label);
+        return cmp !== 0 ? cmp : a.name.localeCompare(b.name);
+      }
+      return (a.featured_rank || 99) - (b.featured_rank || 99);
+    });
+
+    if (!list.length) {
+      host.innerHTML = `<div class="empty-state">No matching connections found. Try clearing your search or choosing "All".</div>`;
+      return;
+    }
+
+    host.innerHTML = list
+      .map((c) => {
+        const isActive = Boolean(c.connected && c.enabled);
+        const statusHtml = isActive
+          ? `<span class="connect-status on"><span class="dot dot-ok"></span>${c.zero_key ? "Active (Built-in)" : "Connected"}</span>`
+          : `<span class="connect-status off">${c.zero_key ? "Built-in · Off" : "Not connected"}</span>`;
+        const quickToggle = c.zero_key || c.connected
+          ? `<button type="button" class="btn btn-ghost btn-xs btn-connect-toggle" data-cid="${esc(c.id)}" data-next="${isActive ? "0" : "1"}">${isActive ? "Disable" : "Enable"}</button>`
+          : "";
+        const actionLabel = c.fields && c.fields.length ? (c.connected ? "Configure" : "Connect") : (isActive ? "Configured" : "Enable");
+        const actionBtn = c.fields && c.fields.length
+          ? `<button type="button" class="btn ${isActive ? "btn-secondary" : "btn-primary"} btn-xs btn-connect-open" data-cid="${esc(c.id)}">${actionLabel}</button>`
+          : "";
+        return `
+          <div class="connect-row${isActive ? " is-connected" : ""}" data-cid="${esc(c.id)}">
+            <div class="connect-row-main">
+              <div class="connect-icon-box">${_connectIconSvg(c.icon)}</div>
+              <div class="connect-row-info">
+                <div class="connect-row-head">
+                  <span class="connect-name">${esc(c.name)}</span>
+                  <span class="connect-cat-tag">${esc(c.category_label)}</span>
+                  ${statusHtml}
+                </div>
+                <p class="connect-desc">${esc(c.description)}</p>
+              </div>
+            </div>
+            <div class="connect-row-actions">
+              ${quickToggle}
+              ${actionBtn}
+            </div>
+          </div>`;
+      })
+      .join("");
+  }
+
+  async function loadConnectors() {
+    try {
+      const data = await api("/api/connectors");
+      _connectState.categories = data.categories || [];
+      _connectState.connectors = data.connectors || [];
+      updateConnectBadges(data.connected_count, data.total_count);
+      renderConnectCategories();
+      renderConnectList();
+    } catch (_) {}
+  }
+
+  function openConnectModal(cid) {
+    const item = _connectState.connectors.find((c) => c.id === cid);
+    if (!item) return;
+    _connectState.activeId = cid;
+    $("#modal-connect-title").textContent = item.name;
+    $("#modal-connect-sub").textContent = item.description;
+    const statusEl = $("#connect-test-status");
+    if (statusEl) statusEl.textContent = "";
+    const fieldsHost = $("#connect-config-fields");
+    fieldsHost.innerHTML = (item.fields || [])
+      .map((f) => {
+        const curVal = (item.config && item.config[f.key]) || "";
+        const ph = f.secret && item.has_secret && item.has_secret[f.key]
+          ? `Saved (${curVal}) — leave blank to keep`
+          : (f.placeholder || "");
+        const inputVal = f.secret ? "" : curVal;
+        return `
+          <div>
+            <label for="cf-${esc(f.key)}">${esc(f.label)}${f.required ? " *" : ""}</label>
+            <input id="cf-${esc(f.key)}" name="${esc(f.key)}" type="${f.type === "password" ? "password" : "text"}" value="${esc(inputVal)}" placeholder="${esc(ph)}" autocomplete="off" />
+          </div>`;
+      })
+      .join("");
+    const disBtn = $("#btn-connect-disconnect");
+    if (disBtn) disBtn.classList.toggle("hidden", !item.connected);
+    openModal("modal-connect");
+  }
+
+  function _collectConnectFormValues() {
+    const vals = {};
+    $$("#connect-config-fields input").forEach((inp) => {
+      vals[inp.name] = inp.value;
+    });
+    return vals;
+  }
+
+  function bindConnectEvents() {
+    $("#connect-search")?.addEventListener("input", (e) => {
+      _connectState.search = e.target.value || "";
+      renderConnectList();
+    });
+    $("#connect-sort")?.addEventListener("change", (e) => {
+      _connectState.sort = e.target.value || "featured";
+      renderConnectList();
+    });
+    $("#connect-categories")?.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-connect-cat]");
+      if (!btn) return;
+      _connectState.category = btn.dataset.connectCat || "all";
+      renderConnectCategories();
+      renderConnectList();
+    });
+    $("#connect-list")?.addEventListener("click", async (e) => {
+      const openBtn = e.target.closest(".btn-connect-open");
+      if (openBtn) {
+        openConnectModal(openBtn.dataset.cid);
+        return;
+      }
+      const togBtn = e.target.closest(".btn-connect-toggle");
+      if (togBtn) {
+        const cid = togBtn.dataset.cid;
+        const nextOn = togBtn.dataset.next === "1";
+        try {
+          const data = await api(`/api/connectors/${encodeURIComponent(cid)}/toggle`, {
+            method: "POST",
+            body: { enabled: nextOn },
+          });
+          _connectState.connectors = data.connectors || _connectState.connectors;
+          updateConnectBadges(data.connected_count, data.total_count);
+          renderConnectList();
+          toast(nextOn ? "Connection enabled" : "Connection disabled", "ok");
+        } catch (err) {
+          toast(err.message, "err");
+        }
+      }
+    });
+    $("#btn-connect-test")?.addEventListener("click", async () => {
+      if (!_connectState.activeId) return;
+      const statusEl = $("#connect-test-status");
+      if (statusEl) statusEl.textContent = "Testing connection...";
+      try {
+        const res = await api(`/api/connectors/${encodeURIComponent(_connectState.activeId)}/test`, {
+          method: "POST",
+          body: { config: _collectConnectFormValues() },
+        });
+        if (statusEl) {
+          statusEl.textContent = `✓ ${res.message || "Connection verified"}`;
+          statusEl.style.color = "var(--ok, #10b981)";
+        }
+      } catch (err) {
+        if (statusEl) {
+          statusEl.textContent = `✕ ${err.message}`;
+          statusEl.style.color = "var(--danger, #ef4444)";
+        }
+      }
+    });
+    $("#connect-config-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!_connectState.activeId) return;
+      try {
+        const data = await api(`/api/connectors/${encodeURIComponent(_connectState.activeId)}/connect`, {
+          method: "POST",
+          body: { config: _collectConnectFormValues(), enabled: true },
+        });
+        _connectState.connectors = data.connectors || _connectState.connectors;
+        updateConnectBadges(data.connected_count, data.total_count);
+        renderConnectList();
+        closeModal("modal-connect");
+        toast("Connection saved & enabled!", "ok");
+      } catch (err) {
+        toast(err.message, "err");
+      }
+    });
+    $("#btn-connect-disconnect")?.addEventListener("click", async () => {
+      if (!_connectState.activeId) return;
+      try {
+        const data = await api(`/api/connectors/${encodeURIComponent(_connectState.activeId)}/disconnect`, {
+          method: "POST",
+          body: {},
+        });
+        _connectState.connectors = data.connectors || _connectState.connectors;
+        updateConnectBadges(data.connected_count, data.total_count);
+        renderConnectList();
+        closeModal("modal-connect");
+        toast("Disconnected.", "ok");
+      } catch (err) {
+        toast(err.message, "err");
+      }
+    });
+  }
+
   /* ==================== BOOTSTRAP ==================== */
   async function init() {
     bindAllEvents();
     bindV13PlatformEvents();
+    bindConnectEvents();
     try {
       state.config = await api("/api/config");
       applyTheme(state.config.app?.theme || "dark");
@@ -6546,6 +6814,7 @@
       loadMemoryTierAndScalingUI(),
       loadKpkgFeedsUI(),
       loadMeshGroupsUI(),
+      loadConnectors(),
     ]);
 
     setInterval(loadHealth, 12000);

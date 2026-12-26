@@ -304,11 +304,12 @@ def format_sandbox_stdout(stdout: str, prompt: str = "") -> str:
 def needs_math_sandbox(prompt: str) -> bool:
     """Detect prompts where deterministic Python math/probability/combinatorics verification boosts accuracy."""
     p = (prompt or "").lower()
-    # Exclude code/query/formula authoring & conceptual explanations (avoids wasteful 2-pass sandbox overhead!)
+    # Exclude code/query/formula authoring, conceptual explanations & chart-lookup requests (avoids wasteful 2-pass sandbox overhead!)
     if re.search(
         r"\b(write a (?:python|sql|kql|spl|excel|css|html|js|javascript|bash|regex|shell|powershell|formula|query)|"
         r"implement a? ?function|def\s+\w+|```python|css\s+grid|card\s+layout|"
-        r"excel\s+formula|sql\s+query|kql\s+query|explain\s+(?:what|the\s+difference|how))\b",
+        r"excel\s+formula|sql\s+query|kql\s+query|explain\s+(?:what|the\s+difference|how)|"
+        r"(?:create|make|generate|plot|draw)\s+(?:a\s+)?(?:chart|graph|diagram|timeline|infographic|svg))\b",
         p,
     ):
         return False

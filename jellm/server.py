@@ -5571,6 +5571,66 @@ def create_starlette_app(jellm: JeLLMApp | None = None) -> Starlette:
         except Exception as exc:
             return JSONResponse({"error": f"Failed to seal PQC tunnel response: {exc}"}, status_code=500)
 
+    # ==================== CONNECT (Service & Live Feed Connections) ====================
+    from jellm.core.connectors import (
+        disconnect_connector as _disconnect_connector,
+        list_connectors as _list_connectors,
+        save_connector_config as _save_connector_config,
+        test_connector as _test_connector,
+        toggle_connector as _toggle_connector,
+    )
+
+    async def connectors_list_ep(request: Request):
+        saved = core.config.get().get("connectors") or {}
+        return JSONResponse(_list_connectors(saved))
+
+    async def connectors_connect_ep(request: Request):
+        cid = request.path_params["connector_id"]
+        body = await request.json()
+        values = body.get("config") if isinstance(body.get("config"), dict) else body
+        enabled = bool(body.get("enabled", True))
+        cfg = core.config.get()
+        saved = cfg.get("connectors") if isinstance(cfg.get("connectors"), dict) else {}
+        updated, err = _save_connector_config(saved, cid, values, enabled=enabled)
+        if err:
+            return JSONResponse({"error": err}, status_code=400)
+        core.config.update({"connectors": updated})
+        return JSONResponse({"ok": True, **_list_connectors(updated)})
+
+    async def connectors_toggle_ep(request: Request):
+        cid = request.path_params["connector_id"]
+        body = await request.json()
+        enabled = bool(body.get("enabled", True))
+        cfg = core.config.get()
+        saved = cfg.get("connectors") if isinstance(cfg.get("connectors"), dict) else {}
+        updated, err = _toggle_connector(saved, cid, enabled)
+        if err:
+            return JSONResponse({"error": err}, status_code=400)
+        core.config.update({"connectors": updated})
+        return JSONResponse({"ok": True, **_list_connectors(updated)})
+
+    async def connectors_disconnect_ep(request: Request):
+        cid = request.path_params["connector_id"]
+        cfg = core.config.get()
+        saved = cfg.get("connectors") if isinstance(cfg.get("connectors"), dict) else {}
+        updated, err = _disconnect_connector(saved, cid)
+        if err:
+            return JSONResponse({"error": err}, status_code=400)
+        core.config.update({"connectors": updated})
+        return JSONResponse({"ok": True, **_list_connectors(updated)})
+
+    async def connectors_test_ep(request: Request):
+        cid = request.path_params["connector_id"]
+        try:
+            body = await request.json()
+        except Exception:
+            body = {}
+        values = body.get("config") if isinstance(body.get("config"), dict) else body
+        cfg = core.config.get()
+        saved = cfg.get("connectors") if isinstance(cfg.get("connectors"), dict) else {}
+        res = await asyncio.to_thread(_test_connector, saved, cid, values)
+        return JSONResponse(res, status_code=200 if res.get("ok") else 400)
+
     routes = [
         Route("/", index),
         Route("/api/health", health),
@@ -5586,6 +5646,11 @@ def create_starlette_app(jellm: JeLLMApp | None = None) -> Starlette:
         Route("/api/storage/{conn_id:str}/sync-pack", storage_sync_pack, methods=["POST"]),
         Route("/api/config", get_config, methods=["GET"]),
         Route("/api/config", update_config, methods=["POST"]),
+        Route("/api/connectors", connectors_list_ep, methods=["GET"]),
+        Route("/api/connectors/{connector_id:str}/connect", connectors_connect_ep, methods=["POST"]),
+        Route("/api/connectors/{connector_id:str}/toggle", connectors_toggle_ep, methods=["POST"]),
+        Route("/api/connectors/{connector_id:str}/disconnect", connectors_disconnect_ep, methods=["POST"]),
+        Route("/api/connectors/{connector_id:str}/test", connectors_test_ep, methods=["POST"]),
         Route("/api/conversations", list_conversations, methods=["GET"]),
         Route("/api/conversations", create_conversation, methods=["POST"]),
         Route("/api/conversations/{conv_id:int}", delete_conversation, methods=["DELETE"]),
