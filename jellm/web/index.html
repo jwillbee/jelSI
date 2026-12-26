@@ -1379,6 +1379,25 @@
                   <label>jelSI Source Code Folder (for Dev Studio)</label>
                   <input type="text" id="set-code-workspace-dir" placeholder="e.g. C:\path\to\jeLLM" />
                 </div>
+                <div class="divider mt-12"></div>
+                <h4 class="card-title mt-10" style="font-size:14px;">Software Updates (GitHub Releases)</h4>
+                <div class="muted-xs mt-4">Installed version: <strong id="set-current-version">v1.3.0</strong> · <span id="set-update-last-checked">Not checked yet</span></div>
+                <div class="toggle-row mt-8">
+                  <div>
+                    <strong>Check for Updates Daily</strong>
+                    <div class="muted-xs">Automatically checks GitHub once per day when Online</div>
+                  </div>
+                  <label class="switch"><input type="checkbox" id="set-auto-update-daily" checked /><span class="slider"></span></label>
+                </div>
+                <div class="form-row mt-8">
+                  <label for="set-update-repo">GitHub Releases Repository (owner/repo)</label>
+                  <input type="text" id="set-update-repo" value="jelSOAR/jelSI" placeholder="jelSOAR/jelSI" />
+                </div>
+                <div id="set-update-status" class="muted-xs mt-6"></div>
+                <div class="row-gap mt-10" style="flex-wrap:wrap;">
+                  <button type="button" id="btn-check-updates" class="btn btn-secondary btn-sm">Check for Updates</button>
+                  <button type="button" id="btn-settings-install-update" class="btn btn-primary btn-sm hidden">Download &amp; Install Update</button>
+                </div>
               </div>
 
               <div class="card">
@@ -2368,11 +2387,31 @@
     </div>
   </div>
 
+  <!-- Modal: GitHub Update Available (Daily Check) -->
+  <div id="modal-update-available" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modal-update-title">
+    <div class="modal-card" style="max-width:520px;">
+      <div class="modal-head">
+        <div>
+          <h3 id="modal-update-title">New jelSI Update Available</h3>
+          <p id="modal-update-versions" class="muted-xs mt-4"></p>
+        </div>
+        <button type="button" id="btn-update-x" class="icon-btn-sm" aria-label="Close">✕</button>
+      </div>
+      <div id="modal-update-notes" class="muted-sm mt-12" style="max-height:200px; overflow-y:auto; white-space:pre-wrap; padding:10px 12px; border-radius:10px; border:1px solid var(--border); background:var(--bg-input);"></div>
+      <div id="modal-update-progress" class="muted-xs mt-8"></div>
+      <div class="row-gap mt-16" style="justify-content:flex-end; flex-wrap:wrap;">
+        <button type="button" id="btn-update-close" class="btn btn-ghost btn-sm">Close</button>
+        <button type="button" id="btn-update-remind" class="btn btn-secondary btn-sm">Remind Me Later</button>
+        <button type="button" id="btn-update-now" class="btn btn-primary btn-sm">Update Now</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast Stack -->
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
   <script src="/static/vendor/chart.umd.min.js"></script>
-  <script src="/static/js/markdown.js?v=20261226c"></script>
-  <script src="/static/app.js?v=20261226c"></script>
+  <script src="/static/js/markdown.js?v=20261226d"></script>
+  <script src="/static/app.js?v=20261226d"></script>
 </body>
 </html>

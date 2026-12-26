@@ -5653,6 +5653,132 @@ def create_starlette_app(jellm: JeLLMApp | None = None) -> Starlette:
         res = await asyncio.to_thread(_test_connector, saved, cid, values, cache_path=_connectors_cache_path())
         return JSONResponse(res, status_code=200 if res.get("ok") else 400)
 
+    # ==================== DAILY GITHUB AUTO-UPDATER ====================
+    from jellm import __version__ as _APP_VERSION
+    from jellm.core.updater import (
+        DAILY_INTERVAL_SEC as _DAILY_UPDATE_SEC,
+        DEFAULT_UPDATE_REPO as _DEFAULT_UPDATE_REPO,
+        check_github_release as _check_github_release,
+        download_and_launch_installer as _download_and_launch_installer,
+        is_newer_version as _is_newer_version,
+        should_prompt_user as _should_prompt_user,
+        should_run_daily_check as _should_run_daily_check,
+    )
+
+    def _get_update_state() -> dict[str, Any]:
+        cfg = core.config.get()
+        st = cfg.get("updates") if isinstance(cfg.get("updates"), dict) else {}
+        return {
+            "auto_check_daily": bool(st.get("auto_check_daily", True)),
+            "repo": str(st.get("repo") or _DEFAULT_UPDATE_REPO),
+            "last_checked_at": int(st.get("last_checked_at") or 0),
+            "latest_version": str(st.get("latest_version") or ""),
+            "release_name": str(st.get("release_name") or ""),
+            "release_notes": str(st.get("release_notes") or ""),
+            "published_at": str(st.get("published_at") or ""),
+            "download_url": str(st.get("download_url") or ""),
+            "asset_name": str(st.get("asset_name") or ""),
+            "html_url": str(st.get("html_url") or ""),
+            "remind_after_ts": int(st.get("remind_after_ts") or 0),
+            "dismissed_version": str(st.get("dismissed_version") or ""),
+        }
+
+    def _save_update_state(patch: dict[str, Any]) -> dict[str, Any]:
+        cur = _get_update_state()
+        cur.update(patch)
+        core.config.update({"updates": cur})
+        return cur
+
+    async def updates_status_ep(request: Request):
+        st = _get_update_state()
+        cfg = core.config.get()
+        online = bool((cfg.get("internet") or {}).get("enabled", False))
+        # Trigger daily check transparently when Online and >=24h since last check
+        if st["auto_check_daily"] and online and _should_run_daily_check(st):
+            res = await asyncio.to_thread(_check_github_release, st["repo"], _APP_VERSION)
+            if res.get("ok"):
+                st = _save_update_state({
+                    "last_checked_at": int(res.get("checked_at") or time.time()),
+                    "latest_version": str(res.get("latest_version") or ""),
+                    "release_name": str(res.get("release_name") or ""),
+                    "release_notes": str(res.get("release_notes") or ""),
+                    "published_at": str(res.get("published_at") or ""),
+                    "download_url": str(res.get("download_url") or ""),
+                    "asset_name": str(res.get("asset_name") or ""),
+                    "html_url": str(res.get("html_url") or ""),
+                })
+        upd_avail = bool(st["latest_version"] and _is_newer_version(st["latest_version"], _APP_VERSION))
+        return JSONResponse({
+            **st,
+            "current_version": _APP_VERSION,
+            "update_available": upd_avail,
+            "should_prompt": _should_prompt_user(st, _APP_VERSION),
+        })
+
+    async def updates_check_ep(request: Request):
+        try:
+            body = await request.json()
+        except Exception:
+            body = {}
+        st = _get_update_state()
+        repo = str(body.get("repo") or st["repo"] or _DEFAULT_UPDATE_REPO).strip()
+        patch_base: dict[str, Any] = {"repo": repo}
+        if "auto_check_daily" in body:
+            patch_base["auto_check_daily"] = bool(body["auto_check_daily"])
+        res = await asyncio.to_thread(_check_github_release, repo, _APP_VERSION)
+        if not res.get("ok"):
+            _save_update_state(patch_base)
+            return JSONResponse({"error": res.get("error", "Update check failed"), "current_version": _APP_VERSION, "repo": repo}, status_code=400)
+        st = _save_update_state({
+            **patch_base,
+            "last_checked_at": int(res.get("checked_at") or time.time()),
+            "latest_version": str(res.get("latest_version") or ""),
+            "release_name": str(res.get("release_name") or ""),
+            "release_notes": str(res.get("release_notes") or ""),
+            "published_at": str(res.get("published_at") or ""),
+            "download_url": str(res.get("download_url") or ""),
+            "asset_name": str(res.get("asset_name") or ""),
+            "html_url": str(res.get("html_url") or ""),
+        })
+        return JSONResponse({
+            **st,
+            "ok": True,
+            "current_version": _APP_VERSION,
+            "update_available": bool(res.get("update_available", False)),
+            "message": res.get("message") or "",
+        })
+
+    async def updates_remind_later_ep(request: Request):
+        remind_ts = int(time.time()) + _DAILY_UPDATE_SEC
+        st = _save_update_state({"remind_after_ts": remind_ts})
+        return JSONResponse({"ok": True, "remind_after_ts": remind_ts, "state": st})
+
+    async def updates_dismiss_ep(request: Request):
+        st = _get_update_state()
+        try:
+            body = await request.json()
+        except Exception:
+            body = {}
+        ver = str(body.get("version") or st.get("latest_version") or "").strip()
+        st = _save_update_state({"dismissed_version": ver})
+        return JSONResponse({"ok": True, "dismissed_version": ver, "state": st})
+
+    async def updates_install_ep(request: Request):
+        st = _get_update_state()
+        try:
+            body = await request.json()
+        except Exception:
+            body = {}
+        dl_url = str(body.get("download_url") or st.get("download_url") or "").strip()
+        asset_name = str(body.get("asset_name") or st.get("asset_name") or "").strip()
+        if not dl_url:
+            return JSONResponse(
+                {"ok": False, "error": "No direct installer asset URL found for this release.", "html_url": st.get("html_url") or ""},
+                status_code=400,
+            )
+        res = await asyncio.to_thread(_download_and_launch_installer, dl_url, asset_name)
+        return JSONResponse(res, status_code=200 if res.get("ok") else 400)
+
     routes = [
         Route("/", index),
         Route("/api/health", health),
@@ -5674,6 +5800,11 @@ def create_starlette_app(jellm: JeLLMApp | None = None) -> Starlette:
         Route("/api/connectors/{connector_id:str}/toggle", connectors_toggle_ep, methods=["POST"]),
         Route("/api/connectors/{connector_id:str}/disconnect", connectors_disconnect_ep, methods=["POST"]),
         Route("/api/connectors/{connector_id:str}/test", connectors_test_ep, methods=["POST"]),
+        Route("/api/updates/status", updates_status_ep, methods=["GET"]),
+        Route("/api/updates/check", updates_check_ep, methods=["POST"]),
+        Route("/api/updates/remind-later", updates_remind_later_ep, methods=["POST"]),
+        Route("/api/updates/dismiss", updates_dismiss_ep, methods=["POST"]),
+        Route("/api/updates/install", updates_install_ep, methods=["POST"]),
         Route("/api/conversations", list_conversations, methods=["GET"]),
         Route("/api/conversations", create_conversation, methods=["POST"]),
         Route("/api/conversations/{conv_id:int}", delete_conversation, methods=["DELETE"]),

@@ -6805,11 +6805,162 @@
     });
   }
 
+  /* ==================== DAILY GITHUB AUTO-UPDATER ==================== */
+  let _latestUpdateInfo = null;
+
+  function _renderUpdateSettingsUI(info) {
+    if (!info) return;
+    _latestUpdateInfo = info;
+    const curEl = $("#set-current-version");
+    if (curEl && info.current_version) curEl.textContent = `v${info.current_version}`;
+    const chkDaily = $("#set-auto-update-daily");
+    if (chkDaily && typeof info.auto_check_daily === "boolean") chkDaily.checked = info.auto_check_daily;
+    const repoEl = $("#set-update-repo");
+    if (repoEl && info.repo) repoEl.value = info.repo;
+    const lastEl = $("#set-update-last-checked");
+    if (lastEl) {
+      lastEl.textContent = info.last_checked_at
+        ? `Last checked ${new Date(info.last_checked_at * 1000).toLocaleString()}`
+        : "Not checked yet";
+    }
+    const statusEl = $("#set-update-status");
+    const installBtn = $("#btn-settings-install-update");
+    if (info.update_available) {
+      if (statusEl) {
+        statusEl.textContent = `Update available: v${info.latest_version} (${info.release_name || "GitHub Release"})`;
+        statusEl.style.color = "var(--ok, #10b981)";
+      }
+      if (installBtn) {
+        installBtn.textContent = `Download & Install v${info.latest_version}`;
+        installBtn.classList.remove("hidden");
+      }
+    } else {
+      if (statusEl && info.last_checked_at) {
+        statusEl.textContent = info.message || `You're up to date (v${info.current_version || "1.3.0"}).`;
+        statusEl.style.color = "var(--text-2)";
+      }
+      if (installBtn) installBtn.classList.add("hidden");
+    }
+  }
+
+  function _showUpdateModal(info) {
+    if (!info || !info.update_available) return;
+    $("#modal-update-title").textContent = info.release_name || `jelSI v${info.latest_version} Available`;
+    $("#modal-update-versions").textContent = `Installed: v${info.current_version}  →  Latest: v${info.latest_version}`;
+    $("#modal-update-notes").textContent = (info.release_notes || "A new release of jelSI is available on GitHub.").trim();
+    const prog = $("#modal-update-progress");
+    if (prog) prog.textContent = "";
+    openModal("modal-update-available");
+  }
+
+  async function checkDailyUpdatesUI() {
+    try {
+      const info = await api("/api/updates/status");
+      _renderUpdateSettingsUI(info);
+      if (info.should_prompt) {
+        _showUpdateModal(info);
+      }
+    } catch (_) {}
+  }
+
+  async function _runDownloadAndInstall(progressEl) {
+    if (!_latestUpdateInfo) return;
+    if (progressEl) {
+      progressEl.textContent = "Downloading installer from GitHub...";
+      progressEl.style.color = "var(--text-2)";
+    }
+    try {
+      const res = await api("/api/updates/install", {
+        method: "POST",
+        body: {
+          download_url: _latestUpdateInfo.download_url || "",
+          asset_name: _latestUpdateInfo.asset_name || "",
+        },
+      });
+      if (progressEl) {
+        progressEl.textContent = `✓ ${res.message || "Installer launched."}`;
+        progressEl.style.color = "var(--ok, #10b981)";
+      }
+      toast(res.message || "Update downloaded & launched!", "ok");
+    } catch (err) {
+      if (_latestUpdateInfo.html_url && String(err.message || "").includes("No direct installer")) {
+        window.open(_latestUpdateInfo.html_url, "_blank");
+        if (progressEl) progressEl.textContent = "Opened GitHub Releases page in your browser.";
+        return;
+      }
+      if (progressEl) {
+        progressEl.textContent = `✕ ${err.message}`;
+        progressEl.style.color = "var(--danger, #ef4444)";
+      }
+      toast(err.message, "err");
+    }
+  }
+
+  function bindUpdateEvents() {
+    $("#btn-check-updates")?.addEventListener("click", async () => {
+      const statusEl = $("#set-update-status");
+      if (statusEl) {
+        statusEl.textContent = "Checking GitHub Releases...";
+        statusEl.style.color = "var(--text-2)";
+      }
+      try {
+        const info = await api("/api/updates/check", {
+          method: "POST",
+          body: {
+            repo: ($("#set-update-repo")?.value || "jelSOAR/jelSI").trim(),
+            auto_check_daily: Boolean($("#set-auto-update-daily")?.checked ?? true),
+          },
+        });
+        _renderUpdateSettingsUI(info);
+        if (info.update_available) {
+          toast(`Update v${info.latest_version} is available!`, "ok");
+        } else {
+          toast(info.message || "jelSI is up to date.", "ok");
+        }
+      } catch (err) {
+        if (statusEl) {
+          statusEl.textContent = `✕ ${err.message}`;
+          statusEl.style.color = "var(--danger, #ef4444)";
+        }
+        toast(err.message, "err");
+      }
+    });
+
+    $("#btn-settings-install-update")?.addEventListener("click", () => {
+      _runDownloadAndInstall($("#set-update-status"));
+    });
+
+    $("#btn-update-now")?.addEventListener("click", () => {
+      _runDownloadAndInstall($("#modal-update-progress"));
+    });
+
+    $("#btn-update-remind")?.addEventListener("click", async () => {
+      try {
+        await api("/api/updates/remind-later", { method: "POST", body: {} });
+        toast("We'll remind you tomorrow.", "ok");
+      } catch (_) {}
+      closeModal("modal-update-available");
+    });
+
+    const _dismissUpdate = async () => {
+      try {
+        await api("/api/updates/dismiss", {
+          method: "POST",
+          body: { version: _latestUpdateInfo?.latest_version || "" },
+        });
+      } catch (_) {}
+      closeModal("modal-update-available");
+    };
+    $("#btn-update-close")?.addEventListener("click", _dismissUpdate);
+    $("#btn-update-x")?.addEventListener("click", _dismissUpdate);
+  }
+
   /* ==================== BOOTSTRAP ==================== */
   async function init() {
     bindAllEvents();
     bindV13PlatformEvents();
     bindConnectEvents();
+    bindUpdateEvents();
     try {
       state.config = await api("/api/config");
       applyTheme(state.config.app?.theme || "dark");
@@ -6838,7 +6989,11 @@
       loadKpkgFeedsUI(),
       loadMeshGroupsUI(),
       loadConnectors(),
+      checkDailyUpdatesUI(),
     ]);
+
+    // Check once per 24h while the desktop app remains open
+    setInterval(checkDailyUpdatesUI, 86400 * 1000);
 
     setInterval(loadHealth, 12000);
     // Fast 1.5s in-memory Beehive live sync so BOTH Leader & Worker machines see instant task updates!

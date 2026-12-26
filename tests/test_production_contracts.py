@@ -562,3 +562,70 @@ def test_ui_sidebar_topbar_and_connect_api_contract(tmp_path: Path):
         srv.should_exit = True
         th.join(timeout=3)
         core.shutdown()
+
+
+def test_daily_github_updater_contract(tmp_path: Path):
+    """Verify semver comparison, 24h daily check, Remind Me Later (+24h snooze), Close dismiss, and UI elements."""
+    from jellm.core.updater import is_newer_version, should_prompt_user, should_run_daily_check
+
+    assert is_newer_version("1.3.1", "1.3.0")
+    assert is_newer_version("v2.0.0", "1.3.0")
+    assert not is_newer_version("1.3.0", "1.3.0")
+    assert not is_newer_version("1.2.9", "1.3.0")
+
+    now = 1_700_000_000.0
+    assert should_run_daily_check({"last_checked_at": 0}, now=now)
+    assert not should_run_daily_check({"last_checked_at": now - 3600}, now=now)
+    assert should_run_daily_check({"last_checked_at": now - 86401}, now=now)
+
+    # Prompting logic: new version prompts -> Remind Later snoozes 24h -> Close dismisses that version
+    st_upd = {"latest_version": "1.4.0", "remind_after_ts": 0, "dismissed_version": ""}
+    assert should_prompt_user(st_upd, "1.3.0", now=now)
+    st_snoozed = {**st_upd, "remind_after_ts": now + 86400}
+    assert not should_prompt_user(st_snoozed, "1.3.0", now=now + 3600)
+    assert should_prompt_user(st_snoozed, "1.3.0", now=now + 86401)
+    st_closed = {**st_upd, "dismissed_version": "1.4.0"}
+    assert not should_prompt_user(st_closed, "1.3.0", now=now)
+    assert should_prompt_user({**st_closed, "latest_version": "1.4.1"}, "1.3.0", now=now)
+
+    # UI elements in index.html
+    html = (Path(__file__).resolve().parents[1] / "jellm" / "web" / "index.html").read_text(encoding="utf-8")
+    for elem_id in (
+        "modal-update-available",
+        "btn-update-now",
+        "btn-update-remind",
+        "btn-update-close",
+        "btn-check-updates",
+        "btn-settings-install-update",
+    ):
+        assert f'id="{elem_id}"' in html
+
+    # Live /api/updates/* endpoints
+    core, srv, th, base = _start_live_server(tmp_path)
+    try:
+        core.config.update({
+            "updates": {
+                "auto_check_daily": False,
+                "repo": "jelSOAR/jelSI",
+                "latest_version": "1.4.0",
+                "download_url": "https://github.com/jelSOAR/jelSI/releases/download/v1.4.0/jelSI-1.4.0-windows-x64-Setup.exe",
+                "asset_name": "jelSI-1.4.0-windows-x64-Setup.exe",
+                "last_checked_at": int(now),
+            }
+        })
+        st, info = _http_json("GET", f"{base}/api/updates/status")
+        assert st == 200 and info["update_available"] is True and info["should_prompt"] is True
+
+        # Remind Me Later -> should_prompt becomes False today
+        st, rres = _http_json("POST", f"{base}/api/updates/remind-later", {})
+        assert st == 200 and rres["ok"] is True
+        st, info2 = _http_json("GET", f"{base}/api/updates/status")
+        assert st == 200 and info2["should_prompt"] is False
+
+        # Dismiss (Close) -> persists dismissed_version
+        st, dres = _http_json("POST", f"{base}/api/updates/dismiss", {"version": "1.4.0"})
+        assert st == 200 and dres["dismissed_version"] == "1.4.0"
+    finally:
+        srv.should_exit = True
+        th.join(timeout=3)
+        core.shutdown()
