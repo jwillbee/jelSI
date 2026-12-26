@@ -422,3 +422,57 @@ def test_math_sandbox_fraction_normalization_and_triggers():
     assert needs_math_sandbox("What is the total interest paid over all 360 months on that loan?")
     assert needs_math_sandbox("Compute the exact Q1-to-Q4 percentage growth for West (10.2 to 15.1).")
     assert needs_math_sandbox("If prices rise by 15% over 4 years, what is the real purchasing power of $50,000?")
+
+
+def test_safe_latency_optimizations_option1_and_option2(tmp_path: Path):
+    """Verify Safe Option 1 (adaptive fast override) and Safe Option 2 (N-3+ signature-preserving code compression)."""
+    from jellm.core.reasoning_router import should_use_thinking_mode
+    from jellm.server import JeLLMApp
+
+    # Safe Option 1: Short CLI / conceptual / list follow-ups stay fast (no runaway <think>)
+    assert not should_use_thinking_mode("Give an nmap command to verify only ports 80 and 443 are open.")
+    assert not should_use_thinking_mode("Why should os.time() run on the Server Script instead of a LocalScript?")
+    assert not should_use_thinking_mode("List 3 immediate containment actions for a confirmed web shell.")
+    # Hard math / debugging / SQL / explicit deep_think MUST still enable thinking
+    assert should_use_thinking_mode("Why does my SQL query return duplicate rows when joining orders?")
+    assert should_use_thinking_mode("Calculate the exact monthly payment for a $250,000 loan at 6%.")
+    assert should_use_thinking_mode("Debug this traceback in my Python function.")
+    assert should_use_thinking_mode("List 3 quick tips.", deep_think=True)
+
+    # Safe Option 2: Older (N-3+) large code blocks compress while preserving signatures; N-1 & N-2 stay verbatim
+    big_code = (
+        "Here is InventoryManager:\n```lua\n"
+        "local InventoryManager = {}\n"
+        "local MAX_SLOTS = 10\n"
+        "local inventories = {}\n"
+        "local function addItem(player, itemName)\n"
+        + "\n".join(f"    local step_{i} = itemName .. '_' .. tostring({i})" for i in range(25))
+        + "\n    return true\nend\n"
+        "return InventoryManager\n```"
+    )
+    compressed = JeLLMApp._compress_old_code_blocks(big_code)
+    assert "local function addItem(player, itemName)" in compressed
+    assert "implementation lines omitted from earlier turn" in compressed
+    assert len(compressed) < len(big_code)
+
+    # Verify N-1 and N-2 stay verbatim while N-3 compresses in _trim_history_for_budget
+    class _DummyCore:
+        class _Cfg:
+            @staticmethod
+            def get():
+                return {"hardware": {"low_ram_prompt_budget": False}}
+        config = _Cfg()
+        _compress_old_code_blocks = staticmethod(JeLLMApp._compress_old_code_blocks)
+
+    hist = [
+        {"role": "user", "content": "Turn 1 user"},
+        {"role": "assistant", "content": big_code},  # rev_idx=4 -> N-3+ -> compressed
+        {"role": "user", "content": "Turn 2 user"},
+        {"role": "assistant", "content": big_code},  # rev_idx=2 -> N-2 -> verbatim
+        {"role": "user", "content": "Turn 3 user"},
+        {"role": "assistant", "content": "Turn 3 reply"},  # rev_idx=0 -> N-1 -> verbatim
+    ]
+    trimmed = JeLLMApp._trim_history_for_budget(_DummyCore(), hist, base_chars=0, char_budget=20000)
+    assert "implementation lines omitted from earlier turn" in trimmed[1]["content"]
+    assert "implementation lines omitted from earlier turn" not in trimmed[3]["content"]
+    assert "local step_10" in trimmed[3]["content"]

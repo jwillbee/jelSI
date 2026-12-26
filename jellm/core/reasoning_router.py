@@ -401,6 +401,20 @@ _THINK_REQUIRED_RE = re.compile(
     re.IGNORECASE,
 )
 
+# Conservative fast-path override for unambiguously short conceptual/CLI/list follow-ups
+# (never overrides explicit deep_think, math, debugging, code authoring, or analytical queries)
+_CONCISE_FAST_OVERRIDE_RE = re.compile(
+    r"^(?:give|show|write)\s+(?:me\s+)?(?:an?|the)\s+(?:short\s+|quick\s+)?(?:nmap|curl|bash|powershell|git|docker|kubectl|grep|awk|sed)\s+command\b|"
+    r"^(?:list|give|name)\s+\d+\s+(?:immediate|common|simple|quick|cool|ways|tips|ideas|actions|steps|reasons)\b|"
+    r"^explain\s+in\s+\d+\s+(?:simple\s+|short\s+)?sentences?\b|"
+    r"^why\s+should\s+.{5,115}\?$",
+    re.IGNORECASE,
+)
+_HARD_SAFETY_GUARD_RE = re.compile(
+    r"```|\b(?:traceback|debug|bug|error|exception|sql|equation|calculate|compute|probability|prove|derive|cve|exploit|vulnerability)\b",
+    re.IGNORECASE,
+)
+
 
 def should_use_thinking_mode(
     prompt: str,
@@ -413,6 +427,15 @@ def should_use_thinking_mode(
         return True
     p = (prompt or "").strip()
     if len(p) < 18:
+        return False
+    # Safe Option 1: short conceptual/CLI/list follow-ups stay fast unless hard math/code/debugging signals are present
+    if (
+        len(p) <= 160
+        and _CONCISE_FAST_OVERRIDE_RE.search(p)
+        and not _HARD_SAFETY_GUARD_RE.search(p)
+        and not _HARD_MATH_RE.search(p)
+        and not _HARD_CODE_RE.search(p)
+    ):
         return False
     if route_mode == "deep" and (_THINK_REQUIRED_RE.search(p) or len(p) >= 180):
         return True

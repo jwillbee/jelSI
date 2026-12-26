@@ -990,6 +990,41 @@ class JeLLMApp:
             sys_prompt += "\n\nCOMPACTED CONVERSATION SUMMARY:\n" + conv_summary.strip()
         return sys_prompt
 
+    @staticmethod
+    def _compress_old_code_blocks(content: str, min_block_chars: int = 500) -> str:
+        """Safe Option 2: Compress large fenced code blocks in older turns (N-3+) while preserving signatures.
+
+        Never touches Markdown tables, numeric data, or short snippets; keeps imports, function/class/module
+        signatures, and leading/trailing lines so later turns still know exact symbol names.
+        """
+        if "```" not in content:
+            return content
+        sig_re = re.compile(
+            r"^\s*(?:def |async def |class |function |local function |export |const |let |var |module\(|"
+            r"import |from .+ import |CREATE |SELECT |ALTER |INSERT |public |private |fn |func )",
+            re.IGNORECASE,
+        )
+
+        def _shrink(m: re.Match[str]) -> str:
+            fence_open = m.group(1)
+            body = m.group(2)
+            if len(body) < min_block_chars:
+                return m.group(0)
+            lines = body.splitlines()
+            if len(lines) <= 12:
+                return m.group(0)
+            kept: list[str] = list(lines[:3])
+            for ln in lines[3:-2]:
+                if sig_re.match(ln):
+                    kept.append(ln)
+            omitted = max(0, len(lines) - len(kept) - 2)
+            if omitted > 0:
+                kept.append(f"    # [... {omitted} implementation lines omitted from earlier turn ...]")
+            kept.extend(lines[-2:])
+            return f"{fence_open}\n" + "\n".join(kept) + "\n```"
+
+        return re.sub(r"(```[a-zA-Z0-9_-]*)\n([\s\S]*?)\n```", _shrink, content)
+
     def _trim_history_for_budget(
         self,
         history: list[dict[str, str]],
@@ -1002,11 +1037,15 @@ class JeLLMApp:
         eff_budget = min(char_budget, 12000) if low_ram else char_budget
         trimmed_history: list[dict[str, str]] = []
         used_chars = base_chars
-        for m in reversed(history[-(8 if low_ram else 10):]):
+        for rev_idx, m in enumerate(reversed(history[-(8 if low_ram else 10):])):
             content = str(m.get("content", ""))
             # Never waste prefill tokens re-reading old <think> chain-of-thought blocks in history!
             if m.get("role") == "assistant" and "<think>" in content:
                 content = strip_think_tags(content)
+            # Safe Option 2: Keep the most recent 2 full turns (4 messages: N-1, N-2) 100% verbatim;
+            # compress large fenced code blocks only on Turn N-3 and older while preserving signatures.
+            if rev_idx >= 4 and m.get("role") == "assistant" and "```" in content:
+                content = self._compress_old_code_blocks(content)
             if len(content) > per_msg_cap:
                 content = content[:per_msg_cap] + "..."
             if used_chars + len(content) > eff_budget:
@@ -2512,6 +2551,26 @@ def create_starlette_app(jellm: JeLLMApp | None = None) -> Starlette:
                             samp = core.engine.recommended_sampling(used_model, deep_think=effective_deep)
                             json_rf = {"type": "json_object"} if wants_raw_json_grammar(prep["clean_prompt"]) else None
 
+                            # Option 3: Concise chat wrapper when compiling an automatic downloadable deliverable
+                            # (keeps methodology, takeaways & exact table/steps for fast_from_draft without duplicating multi-page prose)
+                            _deliv_fmt = str((doc_output_suggestion or {}).get("format") or "").strip().lower()
+                            if (
+                                _deliv_fmt in ("chart", "diagram", "pdf", "docx", "pptx", "xlsx")
+                                and not json_rf
+                                and run_msgs
+                                and run_msgs[-1]["role"] == "user"
+                                and isinstance(run_msgs[-1].get("content"), str)
+                            ):
+                                _deliv_lbl = str((doc_output_suggestion or {}).get("label") or _deliv_fmt.upper())
+                                run_msgs[-1]["content"] = (
+                                    f"DELIVERABLE OUTPUT MODE ({_deliv_lbl}):\n"
+                                    f"A downloadable {_deliv_lbl} file will be compiled automatically from your response. "
+                                    "Keep your chat reply concise (~160-280 words): explain the methodology or key takeaways "
+                                    f"and provide the exact structured table, headings, or workflow steps needed for the {_deliv_lbl} "
+                                    "— do NOT duplicate a lengthy multi-page document body in chat.\n\n"
+                                    + run_msgs[-1]["content"]
+                                )
+
                             # Native Qwen3 hybrid thinking switch (/think vs /no_think) — multimodal-safe
                             if is_qwen3 and run_msgs and run_msgs[-1]["role"] == "user":
                                 suffix = "\n/think" if effective_deep else "\n/no_think"
@@ -2597,11 +2656,15 @@ def create_starlette_app(jellm: JeLLMApp | None = None) -> Starlette:
                                 goal_rec = int(getattr(prep["goal"], "recommended_max_tokens", 1024))
                                 max_tok = max(int(hw_cfg.get("max_tokens", 1024)), goal_rec)
                                 p_low_tok = prep["clean_prompt"].lower()
-                                # Prevent runaway 4,000-7,000 char essays on concise/bounded/sandbox-verified/kpkg-intent turns
+                                # Prevent runaway 4,000-7,000 char essays on concise/bounded/sandbox-verified/kpkg-intent/deliverable turns
                                 if sandbox_verified and not doc_output_suggestion:
                                     max_tok = min(max_tok, 480)
                                 elif skill_pack_suggestion and not doc_output_suggestion:
                                     max_tok = min(max_tok, 520)
+                                elif _deliv_fmt in ("chart", "diagram", "xlsx"):
+                                    max_tok = min(max_tok, 760)
+                                elif _deliv_fmt in ("pdf", "docx", "pptx"):
+                                    max_tok = min(max_tok, 960)
                                 elif not doc_output_suggestion and re.search(
                                     r"\b(in\s+\d+\s+(?:bullet|sentence|word|line|point)s?|give\s+\d+\s+(?:tips|ways|techniques|reasons)|briefly|concise(?:ly)?)\b",
                                     p_low_tok,
