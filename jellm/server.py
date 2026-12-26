@@ -3072,7 +3072,7 @@ def create_starlette_app(jellm: JeLLMApp | None = None) -> Starlette:
             # Automatic Inline Document & Chart Generation (Claude / Gemini inline artifact + preview UX!)
             # Never auto-generate an inline deliverable on stream errors, timeouts, fabricated tables, or missing-data refusals!
             _is_err_reply = bool(re.match(r"^\s*(?:\[(?:Stream\s+error|Error|Local\s+AI\s+engine\s+paused):|\(Stopped\s+before)", vis_answer_pre, re.IGNORECASE))
-            _prompt_nums = re.findall(r"(?<![A-Za-z0-9_])[\$€£]?\d+(?:,\d{3})*(?:\.\d+)?%?(?![A-Za-z0-9_])", re.sub(r"\b(?:1[89]\d{2}|20\d{2}|Q[1-4])\b", "", prompt, flags=re.IGNORECASE))
+            _prompt_nums = re.findall(r"(?<![A-Za-z0-9_])[\$€£]?\d+(?:,\d{3})*(?:\.\d+)?(?:[kKmMbBtT%])?(?![A-Za-z0-9_])", re.sub(r"\b(?:1[89]\d{2}|20\d{2}|Q[1-4])\b", "", prompt, flags=re.IGNORECASE))
             _has_prior_data = any("|" in str(m.get("content", "")) for m in history[-4:] if m.get("role") == "assistant")
             _chart_source_grounded = (
                 bool(prep.get("web_sources"))
