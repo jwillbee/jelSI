@@ -499,8 +499,27 @@ def test_ui_sidebar_topbar_and_connect_api_contract(tmp_path: Path):
     try:
         st, data = _http_json("GET", f"{base}/api/connectors")
         assert st == 200
-        assert data["total_count"] >= 20
-        assert len(data["categories"]) >= 6
+        assert data["total_count"] >= 40
+        cat_ids = {c["id"] for c in data["categories"]}
+        assert "news_feeds" in cat_ids and "data_sources" in cat_ids
+
+        # Verify GitHub remote registry cache merges cleanly into Connect catalog
+        cache_file = tmp_path / "connectors_registry_cache.json"
+        cache_file.write_text(
+            json.dumps({
+                "connectors": [{
+                    "id": "gh_test_feed",
+                    "name": "GitHub Test Feed",
+                    "category": "news_feeds",
+                    "description": "Loaded from GitHub registry cache.",
+                    "zero_key": True,
+                }]
+            }),
+            encoding="utf-8",
+        )
+        st_m, data_m = _http_json("GET", f"{base}/api/connectors")
+        assert st_m == 200
+        assert any(c["id"] == "gh_test_feed" for c in data_m["connectors"])
 
         # Connect Gmail with a secret and verify secret is masked on readback
         st, res = _http_json(

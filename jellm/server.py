@@ -5571,18 +5571,40 @@ def create_starlette_app(jellm: JeLLMApp | None = None) -> Starlette:
         except Exception as exc:
             return JSONResponse({"error": f"Failed to seal PQC tunnel response: {exc}"}, status_code=500)
 
-    # ==================== CONNECT (Service & Live Feed Connections) ====================
+    # ==================== CONNECT (Service, News & Live Feed Connections) ====================
     from jellm.core.connectors import (
         disconnect_connector as _disconnect_connector,
         list_connectors as _list_connectors,
         save_connector_config as _save_connector_config,
+        sync_remote_registry as _sync_remote_registry,
         test_connector as _test_connector,
         toggle_connector as _toggle_connector,
     )
 
+    def _connectors_cache_path() -> Path:
+        return Path(core.config.path).parent / "connectors_registry_cache.json"
+
     async def connectors_list_ep(request: Request):
-        saved = core.config.get().get("connectors") or {}
-        return JSONResponse(_list_connectors(saved))
+        cfg = core.config.get()
+        saved = cfg.get("connectors") or {}
+        reg_url = str(cfg.get("connectors_registry_url") or "")
+        return JSONResponse(_list_connectors(saved, cache_path=_connectors_cache_path(), registry_url=reg_url))
+
+    async def connectors_sync_registry_ep(request: Request):
+        try:
+            body = await request.json()
+        except Exception:
+            body = {}
+        cfg = core.config.get()
+        reg_url = str(body.get("registry_url") or cfg.get("connectors_registry_url") or "").strip()
+        if not reg_url:
+            return JSONResponse({"error": "Provide a GitHub raw registry.json URL first."}, status_code=400)
+        res = await asyncio.to_thread(_sync_remote_registry, reg_url, _connectors_cache_path())
+        if not res.get("ok"):
+            return JSONResponse({"error": res.get("error", "Sync failed")}, status_code=400)
+        core.config.update({"connectors_registry_url": reg_url})
+        saved = cfg.get("connectors") or {}
+        return JSONResponse({**res, **_list_connectors(saved, cache_path=_connectors_cache_path(), registry_url=reg_url)})
 
     async def connectors_connect_ep(request: Request):
         cid = request.path_params["connector_id"]
@@ -5591,11 +5613,11 @@ def create_starlette_app(jellm: JeLLMApp | None = None) -> Starlette:
         enabled = bool(body.get("enabled", True))
         cfg = core.config.get()
         saved = cfg.get("connectors") if isinstance(cfg.get("connectors"), dict) else {}
-        updated, err = _save_connector_config(saved, cid, values, enabled=enabled)
+        updated, err = _save_connector_config(saved, cid, values, enabled=enabled, cache_path=_connectors_cache_path())
         if err:
             return JSONResponse({"error": err}, status_code=400)
         core.config.update({"connectors": updated})
-        return JSONResponse({"ok": True, **_list_connectors(updated)})
+        return JSONResponse({"ok": True, **_list_connectors(updated, cache_path=_connectors_cache_path(), registry_url=str(cfg.get("connectors_registry_url") or ""))})
 
     async def connectors_toggle_ep(request: Request):
         cid = request.path_params["connector_id"]
@@ -5603,21 +5625,21 @@ def create_starlette_app(jellm: JeLLMApp | None = None) -> Starlette:
         enabled = bool(body.get("enabled", True))
         cfg = core.config.get()
         saved = cfg.get("connectors") if isinstance(cfg.get("connectors"), dict) else {}
-        updated, err = _toggle_connector(saved, cid, enabled)
+        updated, err = _toggle_connector(saved, cid, enabled, cache_path=_connectors_cache_path())
         if err:
             return JSONResponse({"error": err}, status_code=400)
         core.config.update({"connectors": updated})
-        return JSONResponse({"ok": True, **_list_connectors(updated)})
+        return JSONResponse({"ok": True, **_list_connectors(updated, cache_path=_connectors_cache_path(), registry_url=str(cfg.get("connectors_registry_url") or ""))})
 
     async def connectors_disconnect_ep(request: Request):
         cid = request.path_params["connector_id"]
         cfg = core.config.get()
         saved = cfg.get("connectors") if isinstance(cfg.get("connectors"), dict) else {}
-        updated, err = _disconnect_connector(saved, cid)
+        updated, err = _disconnect_connector(saved, cid, cache_path=_connectors_cache_path())
         if err:
             return JSONResponse({"error": err}, status_code=400)
         core.config.update({"connectors": updated})
-        return JSONResponse({"ok": True, **_list_connectors(updated)})
+        return JSONResponse({"ok": True, **_list_connectors(updated, cache_path=_connectors_cache_path(), registry_url=str(cfg.get("connectors_registry_url") or ""))})
 
     async def connectors_test_ep(request: Request):
         cid = request.path_params["connector_id"]
@@ -5628,7 +5650,7 @@ def create_starlette_app(jellm: JeLLMApp | None = None) -> Starlette:
         values = body.get("config") if isinstance(body.get("config"), dict) else body
         cfg = core.config.get()
         saved = cfg.get("connectors") if isinstance(cfg.get("connectors"), dict) else {}
-        res = await asyncio.to_thread(_test_connector, saved, cid, values)
+        res = await asyncio.to_thread(_test_connector, saved, cid, values, cache_path=_connectors_cache_path())
         return JSONResponse(res, status_code=200 if res.get("ok") else 400)
 
     routes = [
@@ -5647,6 +5669,7 @@ def create_starlette_app(jellm: JeLLMApp | None = None) -> Starlette:
         Route("/api/config", get_config, methods=["GET"]),
         Route("/api/config", update_config, methods=["POST"]),
         Route("/api/connectors", connectors_list_ep, methods=["GET"]),
+        Route("/api/connectors/sync-registry", connectors_sync_registry_ep, methods=["POST"]),
         Route("/api/connectors/{connector_id:str}/connect", connectors_connect_ep, methods=["POST"]),
         Route("/api/connectors/{connector_id:str}/toggle", connectors_toggle_ep, methods=["POST"]),
         Route("/api/connectors/{connector_id:str}/disconnect", connectors_disconnect_ep, methods=["POST"]),

@@ -6527,6 +6527,7 @@
     search: "",
     sort: "featured",
     activeId: null,
+    registryUrl: "",
   };
 
   function _connectIconSvg(kind) {
@@ -6645,6 +6646,7 @@
       const data = await api("/api/connectors");
       _connectState.categories = data.categories || [];
       _connectState.connectors = data.connectors || [];
+      _connectState.registryUrl = data.registry_url || "";
       updateConnectBadges(data.connected_count, data.total_count);
       renderConnectCategories();
       renderConnectList();
@@ -6760,6 +6762,26 @@
         renderConnectList();
         closeModal("modal-connect");
         toast("Connection saved & enabled!", "ok");
+      } catch (err) {
+        toast(err.message, "err");
+      }
+    });
+    $("#btn-connect-sync-github")?.addEventListener("click", async () => {
+      const url = window.prompt(
+        "Enter a GitHub raw registry.json URL to sync community or custom connections:",
+        _connectState.registryUrl || "https://raw.githubusercontent.com/<org>/jelsi-connectors/main/registry.json"
+      );
+      if (!url || !url.trim()) return;
+      try {
+        const data = await api("/api/connectors/sync-registry", {
+          method: "POST",
+          body: { registry_url: url.trim() },
+        });
+        _connectState.connectors = data.connectors || _connectState.connectors;
+        _connectState.registryUrl = data.registry_url || url.trim();
+        updateConnectBadges(data.connected_count, data.total_count);
+        renderConnectList();
+        toast(`Synced ${data.synced_count || 0} connections from GitHub!`, "ok");
       } catch (err) {
         toast(err.message, "err");
       }

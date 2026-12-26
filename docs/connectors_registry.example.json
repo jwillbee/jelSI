@@ -1,0 +1,28 @@
+{
+  "schema_version": "1.0",
+  "description": "Drop this file into a GitHub repo (e.g. raw.githubusercontent.com/<org>/jelsi-connectors/main/registry.json) to publish new jelSI Connect integrations without rebuilding the app.",
+  "connectors": [
+    {
+      "id": "custom_weather_aviation",
+      "name": "Aviation Weather (METAR / TAF)",
+      "category": "data_sources",
+      "icon": "sun",
+      "description": "Live airport METAR/TAF aviation weather briefings from aviationweather.gov.",
+      "capabilities": ["Zero-key", "METAR", "TAF"],
+      "zero_key": true,
+      "default_enabled": false,
+      "featured_rank": 50,
+      "fields": [
+        {
+          "key": "default_icao",
+          "label": "Default Airport ICAO (optional)",
+          "type": "text",
+          "placeholder": "KDEN",
+          "required": false
+        }
+      ],
+      "download_url": "",
+      "sha256": ""
+    }
+  ]
+}
