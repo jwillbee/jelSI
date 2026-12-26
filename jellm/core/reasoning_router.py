@@ -156,10 +156,37 @@ def inspect_python_blocks(response_text: str) -> list[str]:
             issues.append(f"Block {idx} contains corrupted arithmetic operator string (missing '/' operator).")
 
         # Detect empty stub functions (pass / ... only) when implementation was requested
+        imported_names: set[str] = set()
+        defined_names: set[str] = set()
+        used_attr_bases: set[str] = set()
         for node in ast.walk(tree):
-            if isinstance(node, ast.FunctionDef):
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    imported_names.add((alias.asname or alias.name).split(".")[0])
+            elif isinstance(node, ast.ImportFrom):
+                for alias in node.names:
+                    imported_names.add(alias.asname or alias.name)
+            elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                defined_names.add(node.name)
+                for arg in node.args.args + node.args.kwonlyargs:
+                    defined_names.add(arg.arg)
                 if len(node.body) == 1 and isinstance(node.body[0], ast.Pass):
                     issues.append(f"Function `{node.name}` body is an unimplemented `pass` stub.")
+            elif isinstance(node, ast.ClassDef):
+                defined_names.add(node.name)
+            elif isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store):
+                defined_names.add(node.id)
+            elif isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and isinstance(node.value.ctx, ast.Load):
+                used_attr_bases.add(node.value.id)
+
+        _COMMON_STDLIB = {
+            "hmac", "hashlib", "json", "re", "math", "os", "sys", "csv", "datetime",
+            "pathlib", "urllib", "collections", "itertools", "functools", "random",
+            "time", "statistics", "base64", "sqlite3", "subprocess", "threading", "uuid",
+        }
+        missing_imports = sorted((used_attr_bases & _COMMON_STDLIB) - imported_names - defined_names)
+        if missing_imports:
+            issues.append(f"Block {idx} references stdlib module(s) without importing: {', '.join(missing_imports)}.")
 
         # Detect common RPN / division pitfall: using '//' when prompt explicitly required truncation toward zero
         # (checked selectively when repair caller supplies prompt context)
