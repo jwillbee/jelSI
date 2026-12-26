@@ -494,6 +494,15 @@ def test_ui_sidebar_topbar_and_connect_api_contract(tmp_path: Path):
     assert 'id="connect-search"' in html
     assert 'id="connect-sort"' in html
 
+    # 2b. Every built-in edition MUST include 'connect' in enabled_tabs so loadEditionUI never hides Connect
+    from jellm.editions import BUILTIN_EDITIONS
+    for eid, manifest in BUILTIN_EDITIONS.items():
+        assert "connect" in manifest.enabled_tabs, f"Edition {eid} missing 'connect' in enabled_tabs"
+
+    # 2c. Desktop launcher includes native startup splash tile with QProgressBar
+    desktop_src = (Path(__file__).resolve().parents[1] / "jellm" / "desktop.py").read_text(encoding="utf-8")
+    assert "_StartupSplashTile" in desktop_src and "QProgressBar" in desktop_src
+
     # 3. Live /api/connectors API CRUD + secret masking
     core, srv, th, base = _start_live_server(tmp_path)
     try:

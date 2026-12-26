@@ -28,7 +28,7 @@ class EditionManifest:
     description: str
     default_theme: str = "dark"
     default_color_scheme: str = "emerald_synaptic"
-    enabled_tabs: list[str] = field(default_factory=lambda: ["chat", "studio", "kpkg", "collaborate", "settings"])
+    enabled_tabs: list[str] = field(default_factory=lambda: ["chat", "studio", "kpkg", "collaborate", "connect", "settings"])
     enabled_tool_groups: list[str] = field(default_factory=lambda: ["core", "web", "kpkg", "sandbox"])
     system_prompt_overlay: str = ""
     default_kpkg_feeds: list[dict[str, Any]] = field(default_factory=list)
@@ -49,7 +49,7 @@ BUILTIN_EDITIONS: dict[str, EditionManifest] = {
         description="Full local-first desktop AI platform with Knowledge Packs (.kpkg), Document Studio, and PQC jelMesh.",
         default_theme="dark",
         default_color_scheme="emerald_synaptic",
-        enabled_tabs=["chat", "studio", "kpkg", "collaborate", "settings"],
+        enabled_tabs=["chat", "studio", "kpkg", "collaborate", "connect", "settings"],
         enabled_tool_groups=["core", "web", "kpkg", "sandbox", "docs"],
         system_prompt_overlay="",
         hot_pool_mb=256,
@@ -65,7 +65,7 @@ BUILTIN_EDITIONS: dict[str, EditionManifest] = {
         description="Embedded case-management AI & MISP-compatible threat intelligence .kpkg engine designed for jelSOAR integration.",
         default_theme="dark",
         default_color_scheme="cyber_slate",
-        enabled_tabs=["chat", "kpkg", "collaborate", "settings"],
+        enabled_tabs=["chat", "kpkg", "collaborate", "connect", "settings"],
         enabled_tool_groups=["core", "kpkg", "ioc_lookup", "case_analysis", "sandbox"],
         hot_pool_mb=384,
         scout_graph={
@@ -88,7 +88,7 @@ BUILTIN_EDITIONS: dict[str, EditionManifest] = {
         description="Multi-file application builder with transactional checkpoints, live preview, and web/desktop export targets.",
         default_theme="dark",
         default_color_scheme="obsidian_indigo",
-        enabled_tabs=["chat", "studio", "kpkg", "settings"],
+        enabled_tabs=["chat", "studio", "kpkg", "connect", "settings"],
         enabled_tool_groups=["core", "kpkg", "workspace", "preview", "sandbox"],
         hot_pool_mb=320,
         scout_graph={
@@ -108,7 +108,7 @@ BUILTIN_EDITIONS: dict[str, EditionManifest] = {
         description="Multi-site collaborative research edition with citation verification, shared .kpkg packs, and PQC mesh groups.",
         default_theme="dark",
         default_color_scheme="emerald_synaptic",
-        enabled_tabs=["chat", "studio", "kpkg", "collaborate", "settings"],
+        enabled_tabs=["chat", "studio", "kpkg", "collaborate", "connect", "settings"],
         enabled_tool_groups=["core", "web", "kpkg", "sandbox", "docs", "citations"],
         hot_pool_mb=384,
         scout_graph={
@@ -146,7 +146,7 @@ def load_editions(custom_dir: Path = EDITIONS_DIR) -> dict[str, EditionManifest]
                     description=str(raw.get("description") or "")[:300],
                     default_theme=str(raw.get("default_theme") or "dark"),
                     default_color_scheme=str(raw.get("default_color_scheme") or "emerald_synaptic"),
-                    enabled_tabs=[str(t) for t in (raw.get("enabled_tabs") or ["chat", "kpkg", "settings"]) if str(t).strip()],
+                    enabled_tabs=[str(t) for t in (raw.get("enabled_tabs") or ["chat", "kpkg", "connect", "settings"]) if str(t).strip()],
                     enabled_tool_groups=[str(g) for g in (raw.get("enabled_tool_groups") or ["core", "kpkg"]) if str(g).strip()],
                     system_prompt_overlay=str(raw.get("system_prompt_overlay") or ""),
                     default_kpkg_feeds=list(raw.get("default_kpkg_feeds") or []),

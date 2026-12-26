@@ -6279,6 +6279,7 @@
       if (Array.isArray(active.enabled_tabs) && active.enabled_tabs.length) {
         const mapped = new Set(active.enabled_tabs.map((t) => (t === "kpkg" ? "knowledge" : t)));
         mapped.add("chat");
+        mapped.add("connect");
         mapped.add("settings");
         $$(".nav-btn[data-tab]").forEach((btn) => {
           const tab = btn.dataset.tab;

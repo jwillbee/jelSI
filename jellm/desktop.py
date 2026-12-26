@@ -48,32 +48,251 @@ def _wait_ready(url: str, timeout: float = 15.0) -> bool:
 
 
 def launch_desktop(browser_only: bool = False) -> int:
-    core = JeLLMApp()
-    cfg = core.config.get()
-    preferred_port = int(cfg["app"].get("port", 8420))
-    listen_lan = bool(cfg["cluster"].get("listen_lan", False))
-    bind_host = "0.0.0.0" if listen_lan else "127.0.0.1"
-    port = _find_open_port(preferred_port)
-    core._bound_host = bind_host
-    core._bound_port = port
+    use_native_qt = not (browser_only or "--browser" in sys.argv)
+    qt_app = None
+    splash = None
 
-    app = create_starlette_app(core)
-    core._starlette_app = app
-    # log_config=None avoids uvicorn's DefaultFormatter calling sys.stdout.isatty() (crashes under pythonw.exe)
-    uv_config = uvicorn.Config(app, host=bind_host, port=port, log_level="warning", log_config=None)
-    server = uvicorn.Server(uv_config)
+    if use_native_qt:
+        # Configure Qt/WebEngine environment before importing PySide6
+        os.environ.setdefault("QT_ENABLE_HIGHDPI_SCALING", "1")
+        os.environ.setdefault("QTWEBENGINE_DISABLE_SANDBOX", "1")
+        if sys.platform != "darwin":
+            os.environ.setdefault("QTWEBENGINE_CHROMIUM_FLAGS", "--no-sandbox --disable-gpu-sandbox")
+        try:
+            from PySide6.QtCore import QObject, Qt, QTimer, QUrl, Signal
+            from PySide6.QtGui import QGuiApplication, QIcon, QPixmap
+            from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineSettings
+            from PySide6.QtWebEngineWidgets import QWebEngineView
+            from PySide6.QtWidgets import (
+                QApplication,
+                QFileDialog,
+                QFrame,
+                QHBoxLayout,
+                QLabel,
+                QMainWindow,
+                QProgressBar,
+                QVBoxLayout,
+                QWidget,
+            )
 
-    server_thread = threading.Thread(target=server.run, daemon=True)
-    server_thread.start()
+            # Strip macOS LaunchServices -psn_* argument before handing argv to Qt
+            qt_argv = [a for a in sys.argv if not str(a).startswith("-psn_")]
+            qt_app = QApplication(qt_argv or ["jelSI"])
+            qt_app.setApplicationName("jelSI")
+            qt_app.setOrganizationName("jelSI")
 
-    base_url = f"http://127.0.0.1:{port}"
-    ready = _wait_ready(f"{base_url}/api/health", timeout=15.0)
-    if not ready:
-        raise RuntimeError(f"jelSI local API server did not become ready on {base_url}.")
+            # Sleek frameless native startup loading tile shown immediately on icon click
+            class _StartupSplashTile(QWidget):
+                def __init__(self) -> None:
+                    super().__init__(
+                        None,
+                        Qt.WindowType.SplashScreen
+                        | Qt.WindowType.FramelessWindowHint
+                        | Qt.WindowType.WindowStaysOnTopHint,
+                    )
+                    self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+                    self.setFixedSize(440, 232)
 
-    # Warm up llama-server in the background so the desktop UI opens instantaneously
-    if cfg["model"].get("active_backend") == "llama_cpp":
-        threading.Thread(target=core.start_configured_engine, daemon=True).start()
+                    outer = QVBoxLayout(self)
+                    outer.setContentsMargins(10, 10, 10, 10)
+
+                    card = QFrame(self)
+                    card.setObjectName("splashCard")
+                    card.setStyleSheet(
+                        """
+                        #splashCard {
+                            background-color: #0f141c;
+                            border: 1px solid #253042;
+                            border-radius: 16px;
+                        }
+                        QLabel#titleLbl {
+                            color: #f1f5f9;
+                            font-size: 24px;
+                            font-weight: 700;
+                            letter-spacing: -0.5px;
+                        }
+                        QLabel#subLbl {
+                            color: #8b9bb4;
+                            font-size: 12px;
+                            font-weight: 500;
+                        }
+                        QLabel#statusLbl {
+                            color: #cbd5e1;
+                            font-size: 12px;
+                        }
+                        QLabel#pctLbl {
+                            color: #10b981;
+                            font-size: 12px;
+                            font-weight: 700;
+                        }
+                        QProgressBar {
+                            background-color: #1a2230;
+                            border: 1px solid #253042;
+                            border-radius: 5px;
+                            height: 10px;
+                            text-align: center;
+                        }
+                        QProgressBar::chunk {
+                            background-color: qlineargradient(
+                                x1:0, y1:0, x2:1, y2:0,
+                                stop:0 #10b981, stop:1 #38bdf8
+                            );
+                            border-radius: 4px;
+                        }
+                        """
+                    )
+                    lay = QVBoxLayout(card)
+                    lay.setContentsMargins(28, 26, 28, 24)
+                    lay.setSpacing(10)
+
+                    top_row = QHBoxLayout()
+                    top_row.setSpacing(14)
+                    icon_lbl = QLabel(card)
+                    icon_png_p = ASSETS_DIR / "jellm.png"
+                    if icon_png_p.exists():
+                        pix = QPixmap(str(icon_png_p)).scaled(
+                            46, 46, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation
+                        )
+                        icon_lbl.setPixmap(pix)
+                    top_row.addWidget(icon_lbl)
+
+                    title_col = QVBoxLayout()
+                    title_col.setSpacing(2)
+                    title_lbl = QLabel("jelSI", card)
+                    title_lbl.setObjectName("titleLbl")
+                    sub_lbl = QLabel("Synaptic Intelligence · Local AI", card)
+                    sub_lbl.setObjectName("subLbl")
+                    title_col.addWidget(title_lbl)
+                    title_col.addWidget(sub_lbl)
+                    top_row.addLayout(title_col)
+                    top_row.addStretch(1)
+                    lay.addLayout(top_row)
+
+                    lay.addStretch(1)
+
+                    status_row = QHBoxLayout()
+                    self._status_lbl = QLabel("Starting jelSI...", card)
+                    self._status_lbl.setObjectName("statusLbl")
+                    self._pct_lbl = QLabel("5%", card)
+                    self._pct_lbl.setObjectName("pctLbl")
+                    status_row.addWidget(self._status_lbl)
+                    status_row.addStretch(1)
+                    status_row.addWidget(self._pct_lbl)
+                    lay.addLayout(status_row)
+
+                    self._bar = QProgressBar(card)
+                    self._bar.setRange(0, 100)
+                    self._bar.setValue(5)
+                    self._bar.setTextVisible(False)
+                    lay.addWidget(self._bar)
+
+                    outer.addWidget(card)
+                    screen = QGuiApplication.primaryScreen()
+                    if screen is not None:
+                        geo = screen.availableGeometry()
+                        self.move(
+                            geo.x() + (geo.width() - self.width()) // 2,
+                            geo.y() + (geo.height() - self.height()) // 2,
+                        )
+
+                def set_progress(self, pct: int, message: str) -> None:
+                    v = max(0, min(100, int(pct)))
+                    self._bar.setValue(v)
+                    self._pct_lbl.setText(f"{v}%")
+                    self._status_lbl.setText(message)
+                    if qt_app is not None:
+                        qt_app.processEvents()
+
+            splash = _StartupSplashTile()
+            splash.show()
+            qt_app.processEvents()
+        except Exception as exc:
+            print(f"PySide6 WebEngine unavailable ({exc}); falling back to browser.", flush=True)
+            use_native_qt = False
+            qt_app = None
+            splash = None
+
+    # Boot core + local API server in a background thread so the splash tile stays smoothly responsive
+    boot_state: dict[str, object] = {
+        "done": False,
+        "error": None,
+        "pct": 12,
+        "msg": "Initializing local workspace & knowledge index...",
+        "core": None,
+        "server": None,
+        "server_thread": None,
+        "base_url": "",
+    }
+
+    def _boot_worker() -> None:
+        try:
+            boot_state["pct"] = 18
+            boot_state["msg"] = "Initializing local workspace & knowledge index..."
+            _core = JeLLMApp()
+            boot_state["core"] = _core
+            cfg = _core.config.get()
+            preferred_port = int(cfg["app"].get("port", 8420))
+            listen_lan = bool(cfg["cluster"].get("listen_lan", False))
+            bind_host = "0.0.0.0" if listen_lan else "127.0.0.1"
+            port = _find_open_port(preferred_port)
+            _core._bound_host = bind_host
+            _core._bound_port = port
+
+            boot_state["pct"] = 48
+            boot_state["msg"] = "Starting local API server..."
+            app = create_starlette_app(_core)
+            _core._starlette_app = app
+            uv_config = uvicorn.Config(app, host=bind_host, port=port, log_level="warning", log_config=None)
+            _server = uvicorn.Server(uv_config)
+            boot_state["server"] = _server
+
+            _srv_thread = threading.Thread(target=_server.run, daemon=True)
+            _srv_thread.start()
+            boot_state["server_thread"] = _srv_thread
+
+            _base_url = f"http://127.0.0.1:{port}"
+            boot_state["base_url"] = _base_url
+            boot_state["pct"] = 68
+            boot_state["msg"] = "Waiting for local services..."
+            ready = _wait_ready(f"{_base_url}/api/health", timeout=15.0)
+            if not ready:
+                raise RuntimeError(f"jelSI local API server did not become ready on {_base_url}.")
+
+            # Warm up llama-server in the background so the desktop UI opens instantaneously
+            if cfg["model"].get("active_backend") == "llama_cpp":
+                threading.Thread(target=_core.start_configured_engine, daemon=True).start()
+
+            boot_state["pct"] = 82
+            boot_state["msg"] = "Loading desktop interface..."
+        except Exception as exc:
+            boot_state["error"] = exc
+        finally:
+            boot_state["done"] = True
+
+    boot_thread = threading.Thread(target=_boot_worker, daemon=True)
+    boot_thread.start()
+
+    last_pct = 5
+    while not boot_state["done"]:
+        target_pct = int(boot_state["pct"])  # type: ignore[arg-type]
+        if last_pct < target_pct:
+            last_pct = min(target_pct, last_pct + 2)
+        elif last_pct < 78:
+            # Gentle creep while waiting on SQLite/Uvicorn so user sees continuous motion
+            last_pct += 1
+        if splash is not None:
+            splash.set_progress(last_pct, str(boot_state["msg"]))
+        time.sleep(0.05)
+
+    if boot_state["error"] is not None:
+        if splash is not None:
+            splash.close()
+        raise boot_state["error"]  # type: ignore[misc]
+
+    core: JeLLMApp = boot_state["core"]  # type: ignore[assignment]
+    server: uvicorn.Server = boot_state["server"]  # type: ignore[assignment]
+    server_thread: threading.Thread = boot_state["server_thread"]  # type: ignore[assignment]
+    base_url: str = str(boot_state["base_url"])
 
     def _run_browser_loop() -> int:
         print(f"jelSI running at {base_url} (Ctrl+C to quit)", flush=True)
@@ -88,30 +307,11 @@ def launch_desktop(browser_only: bool = False) -> int:
             core.shutdown()
         return 0
 
-    if browser_only or "--browser" in sys.argv:
+    if not use_native_qt or qt_app is None:
         return _run_browser_loop()
 
-    # Configure Qt/WebEngine environment before importing PySide6
-    os.environ.setdefault("QT_ENABLE_HIGHDPI_SCALING", "1")
-    os.environ.setdefault("QTWEBENGINE_DISABLE_SANDBOX", "1")
-    if sys.platform != "darwin":
-        os.environ.setdefault("QTWEBENGINE_CHROMIUM_FLAGS", "--no-sandbox --disable-gpu-sandbox")
-
-    try:
-        from PySide6.QtCore import QObject, QUrl, Signal
-        from PySide6.QtGui import QGuiApplication, QIcon
-        from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineSettings
-        from PySide6.QtWebEngineWidgets import QWebEngineView
-        from PySide6.QtWidgets import QApplication, QFileDialog, QMainWindow
-    except Exception as exc:
-        print(f"PySide6 WebEngine unavailable ({exc}); falling back to browser.", flush=True)
-        return _run_browser_loop()
-
-    # Strip macOS LaunchServices -psn_* argument before handing argv to Qt
-    qt_argv = [a for a in sys.argv if not str(a).startswith("-psn_")]
-    qt_app = QApplication(qt_argv or ["jelSI"])
-    qt_app.setApplicationName("jelSI")
-    qt_app.setOrganizationName("jelSI")
+    if splash is not None:
+        splash.set_progress(86, "Loading desktop interface...")
 
     # Thread-safe Qt main-thread clipboard bridge for /api/clipboard
     class _ClipboardBridge(QObject):
@@ -341,7 +541,28 @@ def launch_desktop(browser_only: bool = False) -> int:
             settings.setAttribute(attr, True)
     view.setUrl(QUrl(base_url))
     win.setCentralWidget(view)
-    win.show()
+
+    _revealed = {"done": False}
+
+    def _reveal_main_window(_ok: bool = True) -> None:
+        if _revealed["done"]:
+            return
+        _revealed["done"] = True
+        if splash is not None:
+            splash.set_progress(100, "Ready")
+            QTimer.singleShot(140, splash.close)
+        win.show()
+        win.raise_()
+        win.activateWindow()
+
+    view.loadProgress.connect(
+        lambda p: splash.set_progress(86 + int(p * 0.13), "Loading desktop interface...")
+        if (splash is not None and not _revealed["done"])
+        else None
+    )
+    view.loadFinished.connect(_reveal_main_window)
+    # Safety fallback in case loadFinished is delayed
+    QTimer.singleShot(4500, lambda: _reveal_main_window(True))
 
     exit_code = qt_app.exec()
     server.should_exit = True
