@@ -629,3 +629,42 @@ def test_daily_github_updater_contract(tmp_path: Path):
         srv.should_exit = True
         th.join(timeout=3)
         core.shutdown()
+
+
+def test_connect_agent_tools_routing_and_execution(tmp_path: Path):
+    """Verify Connect runtime agent tools expose specs, enforce offline mode, route cleanly, and execute Obsidian locally."""
+    from jellm.core.agent_tools import should_activate_agent_loop
+    from jellm.core.connect_tools import build_connect_tool_specs, execute_connect_tool, get_active_connectors
+
+    vault = tmp_path / "vault"
+    vault.mkdir()
+    (vault / "architecture.md").write_text("# jelSI Mesh\nPost-Quantum ML-KEM-768 encryption is enabled.", encoding="utf-8")
+
+    cfg_offline = {
+        "internet": {"enabled": False},
+        "connectors": {
+            "obsidian": {"connected": True, "enabled": True, "config": {"vault_path": str(vault)}},
+            "cisa_kev": {"connected": True, "enabled": True, "config": {}},
+            "jelsoar_bridge": {"connected": True, "enabled": True, "config": {"soar_url": "https://soar.local", "api_key": "k"}},
+        },
+    }
+    active = get_active_connectors(cfg_offline)
+    # Offline: Obsidian works & activates agent loop; network tools stay hidden/blocked
+    specs_off = "\n".join(build_connect_tool_specs(cfg_offline))
+    assert "connect_obsidian_search" in specs_off
+    assert "connect_cisa_kev" not in specs_off
+    assert should_activate_agent_loop("Search my Obsidian vault for ML-KEM", {"enabled": True}, internet_enabled=False, active_connectors=active) == (True, "connect_tool")
+    assert should_activate_agent_loop("Write a haiku about mountains", {"enabled": True}, internet_enabled=True, active_connectors=active) == (False, "fast_path")
+
+    obs_res = execute_connect_tool("connect_obsidian_search", {"query": "ML-KEM"}, cfg_offline)
+    assert obs_res and "architecture.md" in obs_res and "ML-KEM-768" in obs_res
+    kev_blocked = execute_connect_tool("connect_cisa_kev", {"query": "OpenSSH"}, cfg_offline)
+    assert kev_blocked and "Online Mode is OFF" in kev_blocked
+
+    # Online: CISA KEV + jelSOAR + News tools become callable
+    cfg_online = {**cfg_offline, "internet": {"enabled": True}}
+    specs_on = "\n".join(build_connect_tool_specs(cfg_online))
+    assert "connect_cisa_kev" in specs_on
+    assert "connect_jelsoar_query" in specs_on
+    assert "connect_news_feed" in specs_on
+    assert should_activate_agent_loop("Check CISA KEV for latest OpenSSH exploits", {"enabled": True}, internet_enabled=True, active_connectors=active) == (True, "connect_tool")

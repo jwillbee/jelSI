@@ -2477,6 +2477,8 @@ def create_starlette_app(jellm: JeLLMApp | None = None) -> Starlette:
                             # Bounded Local Tool-Calling Agent Loop (zero overhead on fast/simple queries!)
                             agent_cfg = cfg.get("agent", {})
                             has_mcp = bool((cfg.get("mcp", {}) or {}).get("enabled", True) and (cfg.get("mcp", {}) or {}).get("servers"))
+                            from .core.connect_tools import get_active_connectors as _get_active_connectors
+                            _active_conns = _get_active_connectors(cfg)
                             use_agent, _agent_reason = should_activate_agent_loop(
                                 prep["clean_prompt"],
                                 agent_cfg,
@@ -2484,6 +2486,7 @@ def create_starlette_app(jellm: JeLLMApp | None = None) -> Starlette:
                                 has_mcp_tools=has_mcp,
                                 use_web=use_web,
                                 internet_enabled=bool(cfg.get("internet", {}).get("enabled", False)),
+                                active_connectors=_active_conns,
                             )
                             tool_trace: list[dict[str, Any]] = []
                             if use_agent:

@@ -24,6 +24,11 @@ from pathlib import Path
 from typing import Any, Callable
 
 from .browser_agent import run_local_browser_session
+from .connect_tools import (
+    build_connect_tool_specs,
+    execute_connect_tool,
+    prompt_matches_active_connector,
+)
 from .local_sandbox import run_sandboxed_python
 from .self_coder import extract_python_symbol, replace_python_symbol
 from .ui_verifier import verify_generated_web_app
@@ -133,6 +138,7 @@ def should_activate_agent_loop(
     has_mcp_tools: bool = False,
     use_web: bool = False,
     internet_enabled: bool = False,
+    active_connectors: dict[str, Any] | None = None,
 ) -> tuple[bool, str]:
     """Fast <0.2 ms router deciding whether this turn benefits from iterative multi-step tools.
 
@@ -155,6 +161,9 @@ def should_activate_agent_loop(
 
     if has_attachments and _DATA_ANALYZE_RE.search(p):
         return True, "attachment_analysis"
+
+    if active_connectors and prompt_matches_active_connector(p, active_connectors, internet_enabled):
+        return True, "connect_tool"
 
     if has_mcp_tools and re.search(r"\b(mcp|tool|server|run tool|call tool|query database|calendar|github|jira|slack|notion)\b", p, re.IGNORECASE):
         return True, "mcp_tool"
@@ -234,6 +243,7 @@ class LocalToolRegistry:
             lines.append("- `save_project_memory` {\"content\": \"...\", \"kind\": \"decision|convention|fix\"}: Saves a persistent episodic memory for this workspace.")
         for mt in self._mcp_tools[:12]:
             lines.append(f"- `{mt['qualified_name']}`: (MCP {mt['server_name']}) {mt.get('description', '')[:160]}")
+        lines.extend(build_connect_tool_specs(cfg))
         return "\n".join(lines)
 
     def execute(self, name: str, arguments: dict[str, Any]) -> str:
@@ -245,6 +255,11 @@ class LocalToolRegistry:
         ws_dir = str(agent_cfg.get("workspace_dir", "")).strip()
 
         try:
+            if name.startswith("connect_"):
+                c_res = execute_connect_tool(name, args, cfg)
+                if c_res is not None:
+                    return c_res
+
             if name == "get_datetime":
                 now = datetime.now().astimezone()
                 return json.dumps({
