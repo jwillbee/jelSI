@@ -6770,7 +6770,7 @@
     $("#btn-connect-sync-github")?.addEventListener("click", async () => {
       const url = window.prompt(
         "Enter a GitHub raw registry.json URL to sync community or custom connections:",
-        _connectState.registryUrl || "https://raw.githubusercontent.com/<org>/jelsi-connectors/main/registry.json"
+        _connectState.registryUrl || "https://raw.githubusercontent.com/jwillbee/jelSI/main/registry.json"
       );
       if (!url || !url.trim()) return;
       try {
@@ -6907,7 +6907,7 @@
         const info = await api("/api/updates/check", {
           method: "POST",
           body: {
-            repo: ($("#set-update-repo")?.value || "jelSOAR/jelSI").trim(),
+            repo: ($("#set-update-repo")?.value || "jwillbee/jelSI").trim(),
             auto_check_daily: Boolean($("#set-auto-update-daily")?.checked ?? true),
           },
         });
