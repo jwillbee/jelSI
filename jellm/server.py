@@ -565,6 +565,8 @@ class JeLLMApp:
         self.micro_llm = MicroTransformerLM()
         self.kpkg = KpkgManager()
         self.kpkg_feeds = KpkgFeedManager()
+        from .core.maisp import MAISPStore
+        self.maisp = MAISPStore(Path(self.config.path).parent / "maisp.db")
         self.identity = NodeIdentity()
         self.llm_bridge = MultiLLMBridge(self.guardrails)
         self.mesh = MeshCluster(self.identity, self.grounding, self.guardrails, kpkg_manager=self.kpkg)
@@ -5782,6 +5784,200 @@ def create_starlette_app(jellm: JeLLMApp | None = None) -> Starlette:
         res = await asyncio.to_thread(_download_and_launch_installer, dl_url, asset_name)
         return JSONResponse(res, status_code=200 if res.get("ok") else 400)
 
+    # ==================== MAISP (Malware & AI Information Sharing Platform) & jelSOAR Sidecar ====================
+    from jellm.core.maisp import (
+        VALID_SHARING_MODES as _MAISP_SHARING_MODES,
+        VALID_TLPS as _MAISP_TLPS,
+        push_record_to_hub as _maisp_push_to_hub,
+        sanitize_threat_payload as _maisp_sanitize,
+    )
+
+    def _get_maisp_settings() -> dict[str, Any]:
+        cfg = core.config.get()
+        ms = cfg.get("maisp") if isinstance(cfg.get("maisp"), dict) else {}
+        return {
+            "sharing_mode": str(ms.get("sharing_mode") or "consume_only"),
+            "hub_url": str(ms.get("hub_url") or "https://jelsoar.com"),
+            "org_key": str(ms.get("org_key") or ""),
+            "max_share_tlp": str(ms.get("max_share_tlp") or "TLP:GREEN"),
+            "last_sync_at": int(ms.get("last_sync_at") or 0),
+        }
+
+    async def maisp_status_ep(request: Request):
+        ms = _get_maisp_settings()
+        return JSONResponse({
+            "stats": core.maisp.stats(),
+            "settings": {**ms, "org_key": "••••••" if ms["org_key"] else ""},
+            "has_org_key": bool(ms["org_key"]),
+        })
+
+    async def maisp_list_records_ep(request: Request):
+        qp = request.query_params
+        rows = core.maisp.list_records(
+            threat_class=str(qp.get("threat_class") or ""),
+            tlp=str(qp.get("tlp") or ""),
+            source=str(qp.get("source") or ""),
+            query=str(qp.get("q") or ""),
+            limit=int(qp.get("limit") or 120),
+        )
+        return JSONResponse({"records": rows, "stats": core.maisp.stats()})
+
+    async def maisp_sanitize_preview_ep(request: Request):
+        body = await request.json()
+        return JSONResponse(_maisp_sanitize(body if isinstance(body, dict) else {}))
+
+    async def maisp_create_record_ep(request: Request):
+        body = await request.json()
+        try:
+            res = core.maisp.add_record(body if isinstance(body, dict) else {}, source="local_org", status="published")
+        except ValueError as exc:
+            return JSONResponse({"error": str(exc)}, status_code=400)
+        return JSONResponse({"ok": True, **res, "stats": core.maisp.stats()})
+
+    async def maisp_sighting_ep(request: Request):
+        rec_id = int(request.path_params["record_id"])
+        rec = core.maisp.increment_sighting(rec_id)
+        if not rec:
+            return JSONResponse({"error": "MAISP record not found"}, status_code=404)
+        return JSONResponse({"ok": True, "record": rec, "stats": core.maisp.stats()})
+
+    async def maisp_delete_record_ep(request: Request):
+        rec_id = int(request.path_params["record_id"])
+        ok = core.maisp.delete_record(rec_id)
+        return JSONResponse({"ok": ok, "stats": core.maisp.stats()}, status_code=200 if ok else 404)
+
+    async def maisp_settings_ep(request: Request):
+        body = await request.json()
+        cur = _get_maisp_settings()
+        mode = str(body.get("sharing_mode") or cur["sharing_mode"]).strip().lower()
+        if mode not in _MAISP_SHARING_MODES:
+            return JSONResponse({"error": f"Invalid sharing_mode. Use one of {_MAISP_SHARING_MODES}."}, status_code=400)
+        max_tlp = str(body.get("max_share_tlp") or cur["max_share_tlp"]).strip().upper()
+        if max_tlp not in ("TLP:CLEAR", "TLP:GREEN", "TLP:AMBER"):
+            max_tlp = "TLP:GREEN"
+        hub_url = str(body.get("hub_url") if "hub_url" in body else cur["hub_url"]).strip()
+        org_key = str(body.get("org_key") or "").strip()
+        if not org_key or "••••" in org_key:
+            org_key = cur["org_key"]
+        updated = {**cur, "sharing_mode": mode, "hub_url": hub_url, "org_key": org_key, "max_share_tlp": max_tlp}
+        core.config.update({"maisp": updated})
+        return JSONResponse({"ok": True, "settings": {**updated, "org_key": "••••••" if updated["org_key"] else ""}})
+
+    async def maisp_ingest_ep(request: Request):
+        try:
+            body = await request.json()
+        except Exception:
+            body = {}
+        sources = body.get("sources") if isinstance(body.get("sources"), list) else ["ai_baseline", "cisa_kev", "threatfox"]
+        results: list[dict[str, Any]] = []
+        if "ai_baseline" in sources:
+            added = core.maisp.seed_ai_attack_baseline()
+            results.append({"ok": True, "source": "mitre_atlas_baseline", "created": added})
+        if bool((core.config.get().get("internet") or {}).get("enabled", False)):
+            if "cisa_kev" in sources:
+                try:
+                    results.append(await asyncio.to_thread(core.maisp.ingest_cisa_kev, int(body.get("limit") or 15)))
+                except Exception as exc:
+                    results.append({"ok": False, "source": "cisa_kev", "error": str(exc)})
+            if "threatfox" in sources:
+                try:
+                    results.append(await asyncio.to_thread(core.maisp.ingest_threatfox, int(body.get("limit") or 15)))
+                except Exception as exc:
+                    results.append({"ok": False, "source": "threatfox", "error": str(exc)})
+        else:
+            results.append({"ok": True, "source": "online_feeds", "note": "Offline Mode active — loaded local AI Attack baseline only."})
+        ms = _get_maisp_settings()
+        ms["last_sync_at"] = int(time.time())
+        core.config.update({"maisp": ms})
+        return JSONResponse({"ok": True, "results": results, "stats": core.maisp.stats()})
+
+    async def maisp_compile_kpkg_ep(request: Request):
+        try:
+            body = await request.json()
+        except Exception:
+            body = {}
+        ms = _get_maisp_settings()
+        max_tlp = str(body.get("max_tlp") or ms.get("max_share_tlp") or "TLP:GREEN").upper()
+        docs = core.maisp.compile_to_kpkg_documents(max_tlp=max_tlp)
+        if not docs:
+            return JSONResponse({"error": f"No shareable MAISP records found at or below {max_tlp}."}, status_code=400)
+        from .kpkg.package import compile_kpkg as _compile_kpkg
+        out_path = core.kpkg.kpkg_dir / "maisp-threat-intel.kpkg"
+        compiled = await asyncio.to_thread(
+            _compile_kpkg,
+            out_path,
+            "maisp-threat-intel",
+            "MAISP Threat & AI Attack Intel",
+            f"Sanitized Malware IOCs & MITRE ATLAS AI Attack Patterns ({len(docs)} records, max {max_tlp})",
+            core.identity,
+            docs,
+            None,
+            None,
+            ["maisp", "threat-intel", "mitre-attack", "mitre-atlas", "ioc", "prompt-injection", "mcp"],
+            core.config.section("model").get("active_gguf", "Qwen3-4B-Q4_K_M.gguf"),
+            "",
+            None,
+            "cybersecurity_maisp",
+            "shared",
+            tlp=max_tlp,
+        )
+        mounted = core.kpkg.mount_file(Path(compiled["path"]))
+        return JSONResponse({
+            "ok": True,
+            "record_count": len(docs),
+            "max_tlp": max_tlp,
+            "pack": {k: v for k, v in compiled.items() if k != "manifest"},
+            "mounted": mounted,
+        })
+
+    async def maisp_share_ep(request: Request):
+        body = await request.json()
+        rec_id = int(body.get("record_id") or 0)
+        rec = core.maisp.get_record(rec_id)
+        if not rec:
+            return JSONResponse({"error": "MAISP record not found"}, status_code=404)
+        ms = _get_maisp_settings()
+        mode = ms["sharing_mode"]
+        if mode == "consume_only":
+            return JSONResponse({"error": "Sharing mode is set to Consume-Only. Switch to Peer Circles or Community Contribute to share."}, status_code=400)
+        if rec["tlp"] == "TLP:RED":
+            return JSONResponse({"error": "TLP:RED records are strictly local and cannot be shared externally."}, status_code=400)
+        if mode == "peer_circle":
+            return JSONResponse({
+                "ok": True,
+                "mode": "peer_circle",
+                "message": "Record is sanitized and ready for PQC jelMesh Peer Circle sync. Click 'Compile Signed .kpkg' to publish to your trusted peer group.",
+            })
+        res = await asyncio.to_thread(_maisp_push_to_hub, rec, ms["hub_url"], ms["org_key"])
+        if res.get("ok"):
+            core.maisp.mark_shared_upstream(rec_id)
+        return JSONResponse(res, status_code=200 if res.get("ok") else 400)
+
+    async def soar_sidecar_triage_ep(request: Request):
+        """Headless/Embedded jelSOAR Sidecar API: deterministic MAISP + .kpkg IOC & AI-Attack triage."""
+        body = await request.json()
+        alert_id = str(body.get("alert_id") or "")
+        title = str(body.get("title") or "")
+        summary = str(body.get("summary") or body.get("raw_summary") or "")
+        indicators = body.get("indicators") if isinstance(body.get("indicators"), list) else []
+        blob = f"{title}\n{summary}\n" + " ".join(str(x) for x in indicators)
+        maisp_hits = core.maisp.match_indicators(indicators, text_blob=blob)
+        kpkg_hits = core.kpkg.route_and_retrieve(blob[:600], top_k=3).get("hits", [])
+        attack_ids = sorted({tid for m in maisp_hits for tid in m.get("mitre_attack", [])})
+        atlas_ids = sorted({tid for m in maisp_hits for tid in m.get("mitre_atlas", [])})
+        playbooks = [m["containment_playbook"] for m in maisp_hits if m.get("containment_playbook")][:4]
+        return JSONResponse({
+            "ok": True,
+            "alert_id": alert_id,
+            "edition": core.get_active_edition().edition_id,
+            "maisp_matches": maisp_hits[:10],
+            "kpkg_context": [{"package_id": h.get("package_id"), "excerpt": str(h.get("content", ""))[:400]} for h in kpkg_hits],
+            "mitre_attack": attack_ids,
+            "mitre_atlas": atlas_ids,
+            "recommended_playbooks": playbooks,
+            "verdict": "known_threat_match" if maisp_hits else "no_local_maisp_match",
+        })
+
     routes = [
         Route("/", index),
         Route("/api/health", health),
@@ -5808,6 +6004,17 @@ def create_starlette_app(jellm: JeLLMApp | None = None) -> Starlette:
         Route("/api/updates/remind-later", updates_remind_later_ep, methods=["POST"]),
         Route("/api/updates/dismiss", updates_dismiss_ep, methods=["POST"]),
         Route("/api/updates/install", updates_install_ep, methods=["POST"]),
+        Route("/api/maisp/status", maisp_status_ep, methods=["GET"]),
+        Route("/api/maisp/records", maisp_list_records_ep, methods=["GET"]),
+        Route("/api/maisp/records", maisp_create_record_ep, methods=["POST"]),
+        Route("/api/maisp/sanitize-preview", maisp_sanitize_preview_ep, methods=["POST"]),
+        Route("/api/maisp/records/{record_id:int}/sighting", maisp_sighting_ep, methods=["POST"]),
+        Route("/api/maisp/records/{record_id:int}", maisp_delete_record_ep, methods=["DELETE"]),
+        Route("/api/maisp/settings", maisp_settings_ep, methods=["POST"]),
+        Route("/api/maisp/ingest", maisp_ingest_ep, methods=["POST"]),
+        Route("/api/maisp/compile-kpkg", maisp_compile_kpkg_ep, methods=["POST"]),
+        Route("/api/maisp/share", maisp_share_ep, methods=["POST"]),
+        Route("/api/soar/triage", soar_sidecar_triage_ep, methods=["POST"]),
         Route("/api/conversations", list_conversations, methods=["GET"]),
         Route("/api/conversations", create_conversation, methods=["POST"]),
         Route("/api/conversations/{conv_id:int}", delete_conversation, methods=["DELETE"]),

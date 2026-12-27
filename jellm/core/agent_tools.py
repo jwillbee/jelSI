@@ -213,6 +213,7 @@ class LocalToolRegistry:
             "- `run_python` {\"code\": \"...\"}: Runs AST-sandboxed offline Python (math, statistics, csv, io, json, re, datetime). "
             + (f"Conversation files are available in `ATTACHED_FILES` keys: {list(self._attached_map.keys())}. Do NOT call open()." if self._attached_map else "No filesystem/network access."),
             "- `search_knowledge` {\"query\": \"...\"}: Searches local Grounding Docs and active .kpkg Knowledge Packs.",
+            "- `maisp_lookup` {\"query\": \"CVE, hash, IP, prompt injection, or MITRE ATLAS/ATT&CK ID\"}: Searches the local MAISP Threat & AI-Attack Intelligence database (100% offline).",
             "- `browser_open_inspect` {\"url\": \"http://localhost:8000\", \"actions\": [{\"type\":\"click\",\"selector\":\"#btn\"}], \"screenshot\": false}: Opens a local or allowed web page in headless Chromium, runs optional click/type/scroll actions, and returns DOM text, interactive controls & JS console errors.",
         ]
         if self._attached_map:
@@ -303,6 +304,22 @@ class LocalToolRegistry:
                 for kh in kres.get("hits", []):
                     parts.append(f"[.kpkg:{kh['package_id']}] {kh['content'][:450]}")
                 return "\n\n".join(parts)[:3000] if parts else "No matching local knowledge found."
+
+            if name == "maisp_lookup":
+                if not hasattr(self.core, "maisp"):
+                    return "MAISP store unavailable."
+                q = str(args.get("query", "")).strip()
+                recs = self.core.maisp.list_records(query=q, limit=6)
+                if not recs:
+                    return f"No local MAISP threat records matched '{q}'."
+                out = []
+                for r in recs:
+                    iocs = ", ".join(f"{i.get('type')}:{i.get('value')}" for i in r["iocs"][:4])
+                    out.append(
+                        f"- [{r['threat_class'].upper()}|{r['severity'].upper()}|{r['tlp']}|Sightings:{r['sightings']}] "
+                        f"{r['title']}\n  ATT&CK: {','.join(r['mitre_attack']) or '-'} | ATLAS: {','.join(r['mitre_atlas']) or '-'} | IOCs: {iocs}\n  Playbook: {r['containment_playbook'][:220]}"
+                    )
+                return "\n".join(out)[:3200]
 
             if name == "web_search":
                 q = str(args.get("query", "")).strip()

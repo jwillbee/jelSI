@@ -136,6 +136,8 @@
       loadWanInvites();
     } else if (tabName === "connect") {
       loadConnectors();
+    } else if (tabName === "maisp") {
+      loadMaispUI();
     } else if (tabName === "knowledge") {
       loadKpkgs();
       loadGroundingDocs();
@@ -6955,12 +6957,188 @@
     $("#btn-update-x")?.addEventListener("click", _dismissUpdate);
   }
 
+  /* ==================== MAISP (Malware & AI Information Sharing Platform) ==================== */
+  const _maispState = { records: [], threatClass: "", search: "", settings: {} };
+
+  function _renderMaispList() {
+    const host = $("#maisp-list");
+    if (!host) return;
+    const q = (_maispState.search || "").trim().toLowerCase();
+    const list = _maispState.records.filter((r) => {
+      if (_maispState.threatClass && r.threat_class !== _maispState.threatClass) return false;
+      if (!q) return true;
+      return `${r.title} ${r.summary} ${JSON.stringify(r.iocs)} ${(r.mitre_attack || []).join(" ")} ${(r.mitre_atlas || []).join(" ")}`.toLowerCase().includes(q);
+    });
+    if (!list.length) {
+      host.innerHTML = `<div class="empty-state">No MAISP threat records match your filter. Click "Sync Public Feeds" or "+ Submit Threat".</div>`;
+      return;
+    }
+    host.innerHTML = list.map((r) => {
+      const tags = [...(r.mitre_atlas || []), ...(r.mitre_attack || [])].slice(0, 5).map((t) => `<span class="connect-cat-tag">${esc(t)}</span>`).join(" ");
+      const shareBtn = r.tlp !== "TLP:RED"
+        ? `<button type="button" class="btn btn-ghost btn-xs btn-maisp-share" data-mid="${r.id}">${r.shared_upstream ? "Shared ✓" : "Share"}</button>`
+        : `<span class="muted-xs">Local Only</span>`;
+      return `
+        <div class="connect-row">
+          <div class="connect-row-main">
+            <div class="connect-row-info">
+              <div class="connect-row-head">
+                <span class="connect-name">${esc(r.title)}</span>
+                <span class="connect-cat-tag">${esc(r.threat_class.toUpperCase())}</span>
+                <span class="connect-cat-tag">${esc(r.severity.toUpperCase())}</span>
+                <span class="connect-cat-tag">${esc(r.tlp)}</span>
+                ${tags}
+              </div>
+              <p class="connect-desc">${esc(r.summary || "")}</p>
+              <div class="muted-xs mt-4">IOCs: ${(r.iocs || []).length} · Sightings: <strong>${r.sightings || 1}</strong> · Source: ${esc(r.source || "local")}</div>
+            </div>
+          </div>
+          <div class="connect-row-actions">
+            <button type="button" class="btn btn-secondary btn-xs btn-maisp-sighting" data-mid="${r.id}">+1 Sighting</button>
+            ${shareBtn}
+          </div>
+        </div>`;
+    }).join("");
+  }
+
+  async function loadMaispUI() {
+    try {
+      const [st, recData] = await Promise.all([api("/api/maisp/status"), api("/api/maisp/records")]);
+      _maispState.records = recData.records || [];
+      _maispState.settings = st.settings || {};
+      const stats = st.stats || {};
+      const badge = $("#nav-badge-maisp");
+      if (badge) {
+        badge.textContent = String(stats.total || 0);
+        badge.classList.toggle("is-zero", !stats.total);
+      }
+      const sum = $("#maisp-stats-summary");
+      if (sum) sum.textContent = `${stats.total || 0} threats (${stats.ai_attack || 0} AI · ${stats.malware || 0} Malware · ${stats.sightings || 0} sightings)`;
+      if ($("#maisp-sharing-mode") && _maispState.settings.sharing_mode) $("#maisp-sharing-mode").value = _maispState.settings.sharing_mode;
+      if ($("#maisp-max-tlp") && _maispState.settings.max_share_tlp) $("#maisp-max-tlp").value = _maispState.settings.max_share_tlp;
+      _renderMaispList();
+    } catch (_) {}
+  }
+
+  function _collectMaispForm() {
+    const rawIocs = ($("#ms-iocs")?.value || "").split(/\r?\n/).map((s) => s.trim()).filter(Boolean).map((ln) => {
+      const idx = ln.indexOf(":");
+      return idx > 0 ? { type: ln.slice(0, idx).trim(), value: ln.slice(idx + 1).trim() } : { type: "indicator", value: ln };
+    });
+    return {
+      title: ($("#ms-title")?.value || "").trim(),
+      threat_class: $("#ms-class")?.value || "ai_attack",
+      severity: $("#ms-sev")?.value || "high",
+      tlp: $("#ms-tlp")?.value || "TLP:GREEN",
+      summary: ($("#ms-summary")?.value || "").trim(),
+      iocs: rawIocs,
+      mitre_attack: ($("#ms-attack")?.value || "").split(",").map((s) => s.trim()).filter(Boolean),
+      mitre_atlas: ($("#ms-atlas")?.value || "").split(",").map((s) => s.trim()).filter(Boolean),
+      containment_playbook: ($("#ms-playbook")?.value || "").trim(),
+    };
+  }
+
+  function bindMaispEvents() {
+    $("#maisp-search")?.addEventListener("input", (e) => {
+      _maispState.search = e.target.value || "";
+      _renderMaispList();
+    });
+    $("#maisp-class-tabs")?.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-maisp-class]");
+      if (!btn) return;
+      _maispState.threatClass = btn.dataset.maispClass || "";
+      $$("#maisp-class-tabs [data-maisp-class]").forEach((b) => b.classList.toggle("active", b === btn));
+      _renderMaispList();
+    });
+    $("#btn-maisp-save-settings")?.addEventListener("click", async () => {
+      try {
+        await api("/api/maisp/settings", {
+          method: "POST",
+          body: {
+            sharing_mode: $("#maisp-sharing-mode")?.value || "consume_only",
+            max_share_tlp: $("#maisp-max-tlp")?.value || "TLP:GREEN",
+          },
+        });
+        toast("MAISP sharing posture saved.", "ok");
+      } catch (err) {
+        toast(err.message, "err");
+      }
+    });
+    $("#btn-maisp-ingest")?.addEventListener("click", async () => {
+      toast("Syncing public MAISP threat feeds...", "ok");
+      try {
+        await api("/api/maisp/ingest", { method: "POST", body: {} });
+        await loadMaispUI();
+        toast("MAISP feeds synced!", "ok");
+      } catch (err) {
+        toast(err.message, "err");
+      }
+    });
+    $("#btn-maisp-compile")?.addEventListener("click", async () => {
+      try {
+        const res = await api("/api/maisp/compile-kpkg", { method: "POST", body: {} });
+        toast(`Compiled signed MAISP .kpkg (${res.record_count} threats, max ${res.max_tlp})!`, "ok");
+        loadKpkgs();
+      } catch (err) {
+        toast(err.message, "err");
+      }
+    });
+    $("#btn-maisp-new")?.addEventListener("click", () => {
+      const prev = $("#ms-scrub-preview");
+      if (prev) prev.style.display = "none";
+      openModal("modal-maisp-submit");
+    });
+    $("#btn-ms-preview-scrub")?.addEventListener("click", async () => {
+      const prev = $("#ms-scrub-preview");
+      try {
+        const res = await api("/api/maisp/sanitize-preview", { method: "POST", body: _collectMaispForm() });
+        if (prev) {
+          prev.style.display = "block";
+          prev.textContent = `Scrubber Audit: ${res.redactions_total} redaction(s), ${res.dropped_private_iocs} private IOC(s) dropped. Sanitized Summary: ${res.sanitized?.summary || "(empty)"}`;
+        }
+      } catch (err) {
+        toast(err.message, "err");
+      }
+    });
+    $("#maisp-submit-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        const res = await api("/api/maisp/records", { method: "POST", body: _collectMaispForm() });
+        closeModal("modal-maisp-submit");
+        $("#maisp-submit-form")?.reset();
+        await loadMaispUI();
+        toast(`Saved sanitized MAISP threat (${res.scrub?.redactions_total || 0} sensitive items scrubbed).`, "ok");
+      } catch (err) {
+        toast(err.message, "err");
+      }
+    });
+    $("#maisp-list")?.addEventListener("click", async (e) => {
+      const sBtn = e.target.closest(".btn-maisp-sighting");
+      if (sBtn) {
+        await api(`/api/maisp/records/${sBtn.dataset.mid}/sighting`, { method: "POST", body: {} });
+        loadMaispUI();
+        return;
+      }
+      const shBtn = e.target.closest(".btn-maisp-share");
+      if (shBtn) {
+        try {
+          const res = await api("/api/maisp/share", { method: "POST", body: { record_id: Number(shBtn.dataset.mid) } });
+          toast(res.message || "Shared sanitized record!", "ok");
+          loadMaispUI();
+        } catch (err) {
+          toast(err.message, "err");
+        }
+      }
+    });
+  }
+
   /* ==================== BOOTSTRAP ==================== */
   async function init() {
     bindAllEvents();
     bindV13PlatformEvents();
     bindConnectEvents();
     bindUpdateEvents();
+    bindMaispEvents();
     try {
       state.config = await api("/api/config");
       applyTheme(state.config.app?.theme || "dark");
@@ -6990,6 +7168,7 @@
       loadMeshGroupsUI(),
       loadConnectors(),
       checkDailyUpdatesUI(),
+      loadMaispUI(),
     ]);
 
     // Check once per 24h while the desktop app remains open
