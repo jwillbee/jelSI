@@ -5868,12 +5868,18 @@ def create_starlette_app(jellm: JeLLMApp | None = None) -> Starlette:
             body = await request.json()
         except Exception:
             body = {}
-        sources = body.get("sources") if isinstance(body.get("sources"), list) else ["ai_baseline", "cisa_kev", "threatfox"]
+        sources = body.get("sources") if isinstance(body.get("sources"), list) else ["ai_baseline", "maisp_hub", "cisa_kev", "threatfox"]
         results: list[dict[str, Any]] = []
+        ms = _get_maisp_settings()
         if "ai_baseline" in sources:
             added = core.maisp.seed_ai_attack_baseline()
             results.append({"ok": True, "source": "mitre_atlas_baseline", "created": added})
         if bool((core.config.get().get("internet") or {}).get("enabled", False)):
+            if "maisp_hub" in sources:
+                try:
+                    results.append(await asyncio.to_thread(core.maisp.ingest_maisp_hub, ms["hub_url"], ms["max_share_tlp"]))
+                except Exception as exc:
+                    results.append({"ok": False, "source": "maisp_hub", "error": str(exc)})
             if "cisa_kev" in sources:
                 try:
                     results.append(await asyncio.to_thread(core.maisp.ingest_cisa_kev, int(body.get("limit") or 15)))

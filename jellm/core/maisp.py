@@ -582,6 +582,27 @@ class MAISPStore:
                 created += 1
         return {"ok": True, "source": "threatfox", "checked": len(rows), "created": created}
 
+    def ingest_maisp_hub(self, hub_url: str = "https://jelsoar.com", max_tlp: str = "TLP:GREEN") -> dict[str, Any]:
+        """Pull corroborated Malware & AI Attack records downstream from the Central MAISP Hub."""
+        base = (hub_url or "https://jelsoar.com").strip().rstrip("/")
+        url = f"{base}/api/maisp/feed.json?max_tlp={max_tlp}"
+        req = urllib.request.Request(url, headers={"User-Agent": _UA})
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        rows = data.get("records") if isinstance(data, dict) else []
+        created = 0
+        for r in (rows or []):
+            fp = str(r.get("fingerprint") or r.get("id") or "")
+            res = self.add_record(
+                r,
+                source="maisp_hub",
+                status="ingested",
+                external_id=f"maisp-hub-{fp}" if fp else None,
+            )
+            if res.get("created"):
+                created += 1
+        return {"ok": True, "source": "maisp_hub", "checked": len(rows or []), "created": created, "sha256": data.get("sha256", "")}
+
     def compile_to_kpkg_documents(self, *, max_tlp: str = "TLP:GREEN") -> list[dict[str, Any]]:
         """Format shareable MAISP records into structured documents ready for signed `.kpkg` compilation.
 
