@@ -789,12 +789,15 @@ class LlamaServerEngine:
                     self._last_error = ""
                     log_tail: collections.deque[str] = collections.deque(maxlen=60)
                     try:
+                        # On Windows, run llama-server at BELOW_NORMAL_PRIORITY_CLASS so CPU-bound LLM decode
+                        # never starves jelSI/jelSOAR HTTP workers or the UI under concurrent SOC load.
+                        _win_prio = getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0x00004000) if platform.system() == "Windows" else 0
                         self._proc = subprocess.Popen(
                             cmd,
                             cwd=str(binary.parent),
                             stdout=subprocess.PIPE,
                             stderr=subprocess.STDOUT,
-                            creationflags=creation_flags,
+                            creationflags=creation_flags | _win_prio,
                         )
                         # Continuously drain stdout/stderr so Windows' 4KB OS pipe buffer NEVER deadlocks llama-server!
                         def _drain_pipe(pipe, buf: collections.deque[str]) -> None:

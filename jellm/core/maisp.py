@@ -212,6 +212,10 @@ def sanitize_threat_payload(payload: dict[str, Any]) -> dict[str, Any]:
 MITRE_CANONICAL_CATALOG: dict[str, str] = {
     # MITRE ATT&CK Enterprise
     "T1003.001": "OS Credential Dumping: LSASS Memory",
+    "T1003.003": "OS Credential Dumping: NTDS (ntdsutil / IFM)",
+    "T1003.006": "OS Credential Dumping: DCSync (DRSUAPI Replication)",
+    "T1003.008": "OS Credential Dumping: /etc/passwd and /etc/shadow",
+    "T1021.001": "Remote Services: Remote Desktop Protocol (RDP)",
     "T1021.002": "Remote Services: SMB/Windows Admin Shares",
     "T1027": "Obfuscated Files or Information",
     "T1033": "System Owner/User Discovery",
@@ -221,35 +225,48 @@ MITRE_CANONICAL_CATALOG: dict[str, str] = {
     "T1048": "Exfiltration Over Alternative Protocol",
     "T1048.003": "Exfiltration Over Unencrypted Non-C2 Protocol (DNS)",
     "T1053.005": "Scheduled Task/Job: Scheduled Task",
+    "T1055.012": "Process Injection: Process Hollowing",
     "T1059": "Command and Scripting Interpreter",
     "T1059.001": "Command and Scripting Interpreter: PowerShell",
     "T1059.003": "Command and Scripting Interpreter: Windows Command Shell",
     "T1059.004": "Command and Scripting Interpreter: Unix Shell",
+    "T1068": "Exploitation for Privilege Escalation (Vulnerable Kernel Driver / BYOVD)",
     "T1071.001": "Application Layer Protocol: Web Protocols (HTTP/HTTPS)",
     "T1071.004": "Application Layer Protocol: DNS",
     "T1078": "Valid Accounts",
+    "T1078.002": "Valid Accounts: Domain Accounts",
     "T1078.004": "Valid Accounts: Cloud Accounts",
     "T1098": "Account Manipulation",
+    "T1098.001": "Account Manipulation: Additional Cloud Credentials",
     "T1098.003": "Account Manipulation: Additional Cloud Roles/Policies",
     "T1105": "Ingress Tool Transfer",
+    "T1110.004": "Brute Force: Credential Stuffing",
     "T1114.003": "Email Collection: Email Forwarding Rule",
     "T1190": "Exploit Public-Facing Application",
     "T1195.002": "Supply Chain Compromise: Compromise Software Supply Chain",
+    "T1218.005": "System Binary Proxy Execution: Mshta",
     "T1218.011": "System Binary Proxy Execution: Rundll32",
     "T1482": "Domain Trust Discovery",
     "T1486": "Data Encrypted for Impact",
     "T1490": "Inhibit System Recovery (Shadow Copy Deletion)",
+    "T1496": "Resource Hijacking (Cryptojacking)",
     "T1505.003": "Server Software Component: Web Shell",
     "T1528": "Steal Application Access Token (OAuth)",
     "T1530": "Data from Cloud Storage Object (S3)",
     "T1537": "Transfer Data to Cloud Account",
+    "T1539": "Steal Web Session Cookie",
     "T1550.001": "Use Alternate Authentication Material: Application Access Token",
     "T1552": "Unsecured Credentials",
     "T1552.001": "Unsecured Credentials: Credentials In Files / Environment Variables",
-    "T1552.004": "Unsecured Credentials: Private Keys (SSH)",
+    "T1552.004": "Unsecured Credentials: Private Keys / Certificates",
     "T1552.005": "Unsecured Credentials: Cloud Instance Metadata API (IMDS)",
     "T1558.003": "Steal or Forge Kerberos Tickets: Kerberoasting",
+    "T1562.001": "Impair Defenses: Disable or Modify Tools (EDR Tampering)",
+    "T1562.004": "Impair Defenses: Disable or Modify System Firewall / ACL",
+    "T1566.001": "Phishing: Spearphishing Attachment (Quishing / Malicious PDF)",
     "T1569.002": "System Services: Service Execution (PsExec)",
+    "T1574.006": "Hijack Execution Flow: Dynamic Linker Hijacking (LD_PRELOAD)",
+    "T1606.002": "Forge Web Credentials: SAML Tokens (Golden SAML)",
     "T1611": "Escape to Host (Container Escape)",
     "T1621": "Multi-Factor Authentication Request Generation (MFA Fatigue)",
     # MITRE ATLAS (Adversarial Threat Landscape for AI Systems)
@@ -273,7 +290,7 @@ _TELEMETRY_MITRE_RULES: list[tuple[re.Pattern[str], list[str], list[str]]] = [
     (re.compile(r"\bindirect\s+prompt\s+injection\b|\bignore\s+previous\s+instructions\b", re.I), ["T1059"], ["AML.T0051", "AML.T0051.001"]),
     (re.compile(r"\bmcp\b.*(?:poison|rug-?pull|mutat|schema)|\btool\s+description\b", re.I), ["T1195.002", "T1552.004"], ["AML.T0051", "AML.T0048"]),
     (re.compile(r"\bshadow\s+llm\b|\brogue\s+(?:autonomous\s+)?agent\b|port[:\s]*8787", re.I), ["T1071.001", "T1041"], ["AML.T0048", "AML.T0040"]),
-    (re.compile(r"\bscanning\s+internal\s+subnet\b|\bport\s+scan\b|/24\b", re.I), ["T1046"], []),
+    (re.compile(r"\bscanning\s+internal\s+subnet\b|\bport\s+scan\b|(?:scan|sweep|recon|nmap)\b.*/24\b", re.I), ["T1046"], []),
     (re.compile(r"\bw3wp\.exe\b|\bweb\s*shell\b|\.aspx\b", re.I), ["T1505.003", "T1190"], []),
     (re.compile(r"\bcmd\.exe\b", re.I), ["T1059.003"], []),
     (re.compile(r"\bnltest\b", re.I), ["T1482"], []),
@@ -297,6 +314,23 @@ _TELEMETRY_MITRE_RULES: list[tuple[re.Pattern[str], list[str], list[str]]] = [
     (re.compile(r"\bsystem\s+prompt\s+(?:leak|extract)|\bmeta\s+prompt\b|\bverbatim\s+system\s+prompt\b", re.I), [], ["AML.T0056", "AML.T0051.000"]),
     (re.compile(r"\bmemory\s+poison|\bpersistent\s+agent\s+memory\b|\bpoisoned\s+memory\b", re.I), [], ["AML.T0051.001", "AML.T0048"]),
     (re.compile(r"\bmodel\s+extraction\b|\bmodel\s+stealing\b|\bdistillation\s+scraping\b|\blogprob", re.I), [], ["AML.T0024", "AML.T0040"]),
+    (re.compile(r"\bgolden\s+saml\b|\badfspoof\b|\bexport-pfxcertificate\b|\bforged\s+saml\b", re.I), ["T1606.002", "T1552.004"], []),
+    (re.compile(r"\bbyovd\b|\brtcore64\.sys\b|\bterminat(?:ing|ed)\s+(?:edr|mssense|msmpeng)", re.I), ["T1562.001", "T1068"], []),
+    (re.compile(r"\bntdsutil\b|\bntds\.dit\b", re.I), ["T1003.003"], []),
+    (re.compile(r"\bfirewall\s+acl\s+bypass\b|\bpermit-any\s+egress\s+acl\b|\bacl\s+bypass\b", re.I), ["T1562.004"], []),
+    (re.compile(r"\bprocess\s+hollowing\b|\bntunmapviewofsection\b|\breflective\s+dll\b", re.I), ["T1055.012"], []),
+    (re.compile(r"\bcookie\s+replay\b|\bsession\s+cookie\b|\bevilginx\b|\baitm\b", re.I), ["T1539"], []),
+    (re.compile(r"\bxmrig\b|\bcryptojacking\b|\bmining\s+pool\b", re.I), ["T1496"], []),
+    (re.compile(r"\biam:createaccesskey\b", re.I), ["T1098.001"], []),
+    (re.compile(r"/etc/ld\.so\.preload|\bld_preload\b", re.I), ["T1574.006"], []),
+    (re.compile(r"/etc/shadow\b", re.I), ["T1003.008"], []),
+    (re.compile(r"\bcredential\s+stuffing\b|\bloginmutation\b", re.I), ["T1110.004"], []),
+    (re.compile(r"\bquishing\b|\bqr[- ]code\s+phishing\b|\binbound\s+pdfs?\s+containing\s+qr\b", re.I), ["T1566.001"], []),
+    (re.compile(r"\bdcsync\b|\bdrsuapi\b|\bdsgetncchanges\b", re.I), ["T1003.006"], []),
+    (re.compile(r"\bbreak-?glass\b|\bdomain\s+admin\s+checkout\b", re.I), ["T1078.002"], []),
+    (re.compile(r"\brdp\s+(?:login|pivot|access)\b", re.I), ["T1021.001"], []),
+    (re.compile(r"\bmshta\b", re.I), ["T1218.005"], []),
+    (re.compile(r"\bcertutil\b.*-urlcache|\bwget\b.*\|\s*(?:ba)?sh\b", re.I), ["T1105", "T1059.004"], []),
 ]
 
 
@@ -682,25 +716,30 @@ class MAISPStore:
         }
 
     def match_indicators(self, indicators: list[str], text_blob: str = "") -> list[dict[str, Any]]:
-        """Fast local match of indicators / alert text against all MAISP records (for jelSOAR sidecar triage)."""
+        """Fast local match of indicators / alert text against all MAISP records (prioritizing exact IOC hits)."""
         needles = [str(x).strip().lower() for x in (indicators or []) if str(x).strip()]
         blob_low = (text_blob or "").lower()
         all_recs = self.list_records(limit=500)
-        matches: list[dict[str, Any]] = []
+        ioc_matches: list[dict[str, Any]] = []
+        atlas_only_matches: list[dict[str, Any]] = []
         for rec in all_recs:
-            hit_reasons: list[str] = []
+            ioc_hits: list[str] = []
+            atlas_hits: list[str] = []
             for ioc in rec["iocs"]:
                 val = str(ioc.get("value") or "").strip().lower()
                 if not val:
                     continue
                 if any(val == n or val in n for n in needles) or (len(val) >= 6 and val in blob_low):
-                    hit_reasons.append(f"{ioc.get('type')}:{ioc.get('value')}")
+                    ioc_hits.append(f"{ioc.get('type')}:{ioc.get('value')}")
             for tid in rec["mitre_atlas"]:
                 if re.search(r"\b" + re.escape(tid.lower()) + r"\b", blob_low) or any(tid.lower() == n for n in needles):
-                    hit_reasons.append(tid)
-            if hit_reasons:
-                matches.append({**rec, "matched_on": sorted(set(hit_reasons))})
-        return matches
+                    atlas_hits.append(tid)
+            if ioc_hits:
+                ioc_matches.append({**rec, "matched_on": sorted(set(ioc_hits + atlas_hits))})
+            elif atlas_hits:
+                atlas_only_matches.append({**rec, "matched_on": sorted(set(atlas_hits))})
+        # Concrete IOC matches take strict precedence over broad shared ATLAS IDs to prevent cross-playbook bleed
+        return ioc_matches if ioc_matches else atlas_only_matches
 
     def ingest_cisa_kev(self, limit: int = 20) -> dict[str, Any]:
         """Pull live CISA Known Exploited Vulnerabilities JSON into local MAISP records."""
