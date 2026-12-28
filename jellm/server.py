@@ -6149,31 +6149,32 @@ def create_starlette_app(jellm: JeLLMApp | None = None) -> Starlette:
 
         role_specs = {
             "hunter": (
-                "You are jelSI-SOAR Threat-Hunter Agent. Using the incident and live jelSOAR MCP context, produce 3 concise bulleted sections: "
-                "1. Patient-Zero & Lateral Movement Pivot Hypotheses, "
-                "2. Ready-to-Run Hunt Queries (exact jelQL, KQL, or Sigma detection logic), "
-                "3. Priority Artifacts & Hosts to Inspect Next. (NO wide Markdown tables.)"
+                "You are jelSI-SOAR Threat-Hunter Agent. Do NOT rehash the alert. Produce 3 ultra-concise bulleted sections: "
+                "1. Pivot Hypotheses (patient-zero / lateral movement), "
+                "2. 2 Ready-to-Run Hunt Queries (exact jelQL, KQL, or Sigma), "
+                "3. Next 2 Priority Artifacts to Inspect. (NO wide Markdown tables; keep under 220 words.)"
             ),
             "responder": (
-                "You are jelSI-SOAR Response & Playbook Agent. Produce 3 concise bulleted sections for Human-in-the-Loop approval: "
-                "1. Prioritized Reversible Containment Actions (with exact target & rollback plan), "
-                "2. Eradication & Credential Rotation Checklist, "
-                "3. Operational Risk Assessment before executing each action. (NO wide Markdown tables.)"
+                "You are jelSI-SOAR Response & Playbook Agent. Do NOT rehash the alert. Produce 3 ultra-concise bulleted sections for HITL approval: "
+                "1. Prioritized Reversible Containment Actions (target + rollback plan), "
+                "2. Credential/Artifact Eradication Steps, "
+                "3. Operational Risk Note. (NO wide Markdown tables; keep under 220 words.)"
             ),
             "aar": (
-                "You are jelSI-SOAR Executive AAR Agent. Produce a polished, concise After-Action Report (Pending Human Review) with 4 bulleted sections: "
-                "1. Executive Incident Summary & Impact, "
-                "2. Root Cause, Attack Chain & MITRE Mapping, "
-                "3. Containment Actions Taken / Staged & Verification Status, "
-                "4. Preventive Hardening & MAISP Sharing Recommendations. (NO wide Markdown tables.)"
+                "You are jelSI-SOAR Delta AAR Reviewer. The jelSOAR case ALREADY contains the alert details, timeline, IOCs, MITRE tags, and notes — "
+                "DO NOT rehash or repeat them. Write ONLY the missing decision rationale for human review in 3 tight bulleted sections (under 180 words total): "
+                "1. Action Justification & Reasoning (why each staged containment/investigation step was chosen), "
+                "2. Residual Risk & Human Verification Checklist (what the reviewer must confirm before closing), "
+                "3. Preventive Hardening & MAISP Sharing Recommendation (TLP + 1-2 root-cause fixes)."
             ),
         }
+        role_max_tok = {"hunter": 520, "responder": 520, "aar": 380}.get(role, 520)
         sys_p = role_specs.get(role, role_specs["hunter"])
         user_p = (
             f"SOC Case: {case_label} | Severity: {severity} | Role: {role.upper()}\n"
             f"Title: {title}\n"
-            f"<incident_data>\n{safe_summary}\n</incident_data>\n"
-            f"Additional Investigation / MCP Context:\n{context_text}\n"
+            f"<incident_data>\n{safe_summary[:1400]}\n</incident_data>\n"
+            f"Compact Context:\n{context_text[:2200]}\n"
         )
         active_model = str((core.engine.status() or {}).get("active_model") or core.config.get().get("model", {}).get("active_gguf", ""))
         if "qwen3" in active_model.lower():
@@ -6186,7 +6187,7 @@ def create_starlette_app(jellm: JeLLMApp | None = None) -> Starlette:
                 [{"role": "system", "content": sys_p}, {"role": "user", "content": user_p}],
                 temperature=0.25,
                 top_p=0.9,
-                max_tokens=850,
+                max_tokens=role_max_tok,
             )
 
         res = await asyncio.to_thread(_run)
