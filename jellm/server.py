@@ -6165,7 +6165,7 @@ def create_starlette_app(jellm: JeLLMApp | None = None) -> Starlette:
                 "DO NOT rehash or repeat them. Write ONLY the missing decision rationale for human review in 3 tight bulleted sections (under 180 words total): "
                 "1. Action Justification & Reasoning (why each staged containment/investigation step was chosen), "
                 "2. Residual Risk & Human Verification Checklist (what the reviewer must confirm before closing), "
-                "3. Preventive Hardening & MAISP Sharing Recommendation (TLP + 1-2 root-cause fixes)."
+                "3. Preventive Hardening & MAISP Sharing Recommendation (use TLP 2.0 labels ONLY: TLP:CLEAR, TLP:GREEN, TLP:AMBER, or TLP:RED — never TLP:WHITE — plus 1-2 root-cause fixes)."
             ),
         }
         role_max_tok = {"hunter": 520, "responder": 520, "aar": 380}.get(role, 520)
