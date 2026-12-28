@@ -6125,6 +6125,89 @@ def create_starlette_app(jellm: JeLLMApp | None = None) -> Starlette:
             "model": res.get("model", active_model),
         })
 
+    async def soar_specialist_agent_ep(request: Request):
+        """Pre-designated jelSI-SOAR specialist agent endpoint (hunter | responder | aar | triage)."""
+        t0 = time.perf_counter()
+        body = await request.json()
+        role = str(body.get("agent_role") or "hunter").strip().lower()
+        if role == "triage":
+            return await soar_sidecar_analyze_ep(request)
+        case_label = str(body.get("case_label") or body.get("alert_id") or "SOC-CASE")[:120]
+        title = str(body.get("title") or "SOC Incident")[:240]
+        severity = str(body.get("severity") or "high")[:24].upper()
+        summary = str(body.get("summary") or "")[:3000]
+        context_text = str(body.get("context_text") or "")[:4500]
+        conv_id_raw = body.get("conv_id")
+
+        guard_cfg = core.config.get().get("guardrails", {})
+        safe_summary = re.sub(
+            r"</?(?:incident_data|untrusted_context|system|assistant)>|<\|im_(?:start|end)\|>",
+            "[NEUTRALIZED_DELIMITER]",
+            core.guardrails.check_input(summary, guard_cfg, soar_triage_mode=True).text,
+            flags=re.IGNORECASE,
+        )
+
+        role_specs = {
+            "hunter": (
+                "You are jelSI-SOAR Threat-Hunter Agent. Using the incident and live jelSOAR MCP context, produce 3 concise bulleted sections: "
+                "1. Patient-Zero & Lateral Movement Pivot Hypotheses, "
+                "2. Ready-to-Run Hunt Queries (exact jelQL, KQL, or Sigma detection logic), "
+                "3. Priority Artifacts & Hosts to Inspect Next. (NO wide Markdown tables.)"
+            ),
+            "responder": (
+                "You are jelSI-SOAR Response & Playbook Agent. Produce 3 concise bulleted sections for Human-in-the-Loop approval: "
+                "1. Prioritized Reversible Containment Actions (with exact target & rollback plan), "
+                "2. Eradication & Credential Rotation Checklist, "
+                "3. Operational Risk Assessment before executing each action. (NO wide Markdown tables.)"
+            ),
+            "aar": (
+                "You are jelSI-SOAR Executive AAR Agent. Produce a polished, concise After-Action Report (Pending Human Review) with 4 bulleted sections: "
+                "1. Executive Incident Summary & Impact, "
+                "2. Root Cause, Attack Chain & MITRE Mapping, "
+                "3. Containment Actions Taken / Staged & Verification Status, "
+                "4. Preventive Hardening & MAISP Sharing Recommendations. (NO wide Markdown tables.)"
+            ),
+        }
+        sys_p = role_specs.get(role, role_specs["hunter"])
+        user_p = (
+            f"SOC Case: {case_label} | Severity: {severity} | Role: {role.upper()}\n"
+            f"Title: {title}\n"
+            f"<incident_data>\n{safe_summary}\n</incident_data>\n"
+            f"Additional Investigation / MCP Context:\n{context_text}\n"
+        )
+        active_model = str((core.engine.status() or {}).get("active_model") or core.config.get().get("model", {}).get("active_gguf", ""))
+        if "qwen3" in active_model.lower():
+            user_p += "\n/no_think"
+        if not core.engine.is_running():
+            return JSONResponse({"ok": False, "error": "Local jelSI-SOAR engine is not running"}, status_code=503)
+
+        def _run():
+            return core.engine.chat_completion(
+                [{"role": "system", "content": sys_p}, {"role": "user", "content": user_p}],
+                temperature=0.25,
+                top_p=0.9,
+                max_tokens=850,
+            )
+
+        res = await asyncio.to_thread(_run)
+        analysis = re.sub(r"<think>.*?</think>\s*", "", str(res.get("content") or ""), flags=re.S).strip()
+        elapsed_s = round(time.perf_counter() - t0, 1)
+        if conv_id_raw is not None:
+            try:
+                cid = int(conv_id_raw)
+                core.conversations.add_message(cid, "user", f"[{role.upper()} · {case_label}] {title}")
+                core.conversations.add_message(cid, "assistant", analysis, meta={"backend": f"llama_cpp_soar_{role}", "elapsed_s": elapsed_s})
+            except Exception:
+                pass
+        return JSONResponse({
+            "ok": True,
+            "agent_role": role,
+            "analysis": analysis,
+            "elapsed_s": elapsed_s,
+            "tokens_per_sec": res.get("tokens_per_sec", 0.0),
+            "model": res.get("model", active_model),
+        })
+
     routes = [
         Route("/", index),
         Route("/api/health", health),
@@ -6163,6 +6246,7 @@ def create_starlette_app(jellm: JeLLMApp | None = None) -> Starlette:
         Route("/api/maisp/share", maisp_share_ep, methods=["POST"]),
         Route("/api/soar/triage", soar_sidecar_triage_ep, methods=["POST"]),
         Route("/api/soar/analyze", soar_sidecar_analyze_ep, methods=["POST"]),
+        Route("/api/soar/agent", soar_specialist_agent_ep, methods=["POST"]),
         Route("/api/conversations", list_conversations, methods=["GET"]),
         Route("/api/conversations", create_conversation, methods=["POST"]),
         Route("/api/conversations/{conv_id:int}", delete_conversation, methods=["DELETE"]),
