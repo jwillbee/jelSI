@@ -56,8 +56,44 @@ _SCRUB_PATTERNS: list[tuple[str, re.Pattern[str], str]] = [
     ),
     (
         "secret_token",
-        re.compile(r"\b(?:sk-[A-Za-z0-9_-]{16,}|ghp_[A-Za-z0-9]{20,}|xox[baprs]-[A-Za-z0-9-]{12,}|AIza[0-9A-Za-z_-]{25,}|eyJ[A-Za-z0-9_-]{12,}\.[A-Za-z0-9_-]{12,}\.[A-Za-z0-9_-]{12,})\b"),
+        re.compile(
+            r"\b(?:sk-[A-Za-z0-9_-]{16,}|gh[pous]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|"
+            r"(?:AKIA|ASIA)[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{12,}|AIza[0-9A-Za-z_-]{25,}|"
+            r"eyJ[A-Za-z0-9_-]{12,}\.[A-Za-z0-9_-]{12,}\.[A-Za-z0-9_-]{12,})\b"
+        ),
         "[REDACTED_SECRET]",
+    ),
+    (
+        "pem_private_key",
+        re.compile(r"-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP )?PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]+PRIVATE KEY-----|$)"),
+        "[REDACTED_PRIVATE_KEY]",
+    ),
+    (
+        "bearer_auth",
+        re.compile(r"\bBearer\s+[A-Za-z0-9._~+/=-]{16,}\b", re.IGNORECASE),
+        "Bearer [REDACTED_SECRET]",
+    ),
+    (
+        "db_conn_secret",
+        re.compile(r"\b(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis|amqp)://[^:\s]+:[^@\s]+@", re.IGNORECASE),
+        "[REDACTED_DB_CREDS]@",
+    ),
+    (
+        "kv_secret",
+        re.compile(r"\b(aws_secret_access_key|client_secret|api_key|apikey|password|passwd|db_pass)\s*[:=]\s*['\"]?[A-Za-z0-9/+=_!@#$%^&*-]{8,}['\"]?", re.IGNORECASE),
+        r"\1=[REDACTED_SECRET]",
+    ),
+    (
+        "ipv6_private",
+        re.compile(r"\b(?:fe80|fc[0-9a-f]{2}|fd[0-9a-f]{2}):[0-9a-f:]+\b", re.IGNORECASE),
+        "[REDACTED_PRIVATE_IP]",
+    ),
+    (
+        "internal_hostname",
+        re.compile(
+            r"\b(?:FIN|ENG|HR|DEV|WEB|SQL|DB|APP|SRV|DC|WKS|LAPTOP|MBP|BUILD|PROD|DMZ)-[A-Z0-9-]{2,20}\b"
+        ),
+        "[REDACTED_INTERNAL_HOST]",
     ),
     (
         "user_path",
@@ -172,6 +208,126 @@ def sanitize_threat_payload(payload: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+# ==================== CANONICAL MITRE ATT&CK & ATLAS DETERMINISTIC GROUNDING ====================
+MITRE_CANONICAL_CATALOG: dict[str, str] = {
+    # MITRE ATT&CK Enterprise
+    "T1003.001": "OS Credential Dumping: LSASS Memory",
+    "T1021.002": "Remote Services: SMB/Windows Admin Shares",
+    "T1027": "Obfuscated Files or Information",
+    "T1033": "System Owner/User Discovery",
+    "T1041": "Exfiltration Over C2 Channel",
+    "T1046": "Network Service Discovery",
+    "T1047": "Windows Management Instrumentation (WMI)",
+    "T1048": "Exfiltration Over Alternative Protocol",
+    "T1048.003": "Exfiltration Over Unencrypted Non-C2 Protocol (DNS)",
+    "T1053.005": "Scheduled Task/Job: Scheduled Task",
+    "T1059": "Command and Scripting Interpreter",
+    "T1059.001": "Command and Scripting Interpreter: PowerShell",
+    "T1059.003": "Command and Scripting Interpreter: Windows Command Shell",
+    "T1059.004": "Command and Scripting Interpreter: Unix Shell",
+    "T1071.001": "Application Layer Protocol: Web Protocols (HTTP/HTTPS)",
+    "T1071.004": "Application Layer Protocol: DNS",
+    "T1078": "Valid Accounts",
+    "T1078.004": "Valid Accounts: Cloud Accounts",
+    "T1098": "Account Manipulation",
+    "T1098.003": "Account Manipulation: Additional Cloud Roles/Policies",
+    "T1105": "Ingress Tool Transfer",
+    "T1114.003": "Email Collection: Email Forwarding Rule",
+    "T1190": "Exploit Public-Facing Application",
+    "T1195.002": "Supply Chain Compromise: Compromise Software Supply Chain",
+    "T1218.011": "System Binary Proxy Execution: Rundll32",
+    "T1482": "Domain Trust Discovery",
+    "T1486": "Data Encrypted for Impact",
+    "T1490": "Inhibit System Recovery (Shadow Copy Deletion)",
+    "T1505.003": "Server Software Component: Web Shell",
+    "T1528": "Steal Application Access Token (OAuth)",
+    "T1530": "Data from Cloud Storage Object (S3)",
+    "T1537": "Transfer Data to Cloud Account",
+    "T1550.001": "Use Alternate Authentication Material: Application Access Token",
+    "T1552": "Unsecured Credentials",
+    "T1552.001": "Unsecured Credentials: Credentials In Files / Environment Variables",
+    "T1552.004": "Unsecured Credentials: Private Keys (SSH)",
+    "T1552.005": "Unsecured Credentials: Cloud Instance Metadata API (IMDS)",
+    "T1558.003": "Steal or Forge Kerberos Tickets: Kerberoasting",
+    "T1569.002": "System Services: Service Execution (PsExec)",
+    "T1611": "Escape to Host (Container Escape)",
+    "T1621": "Multi-Factor Authentication Request Generation (MFA Fatigue)",
+    # MITRE ATLAS (Adversarial Threat Landscape for AI Systems)
+    "AML.T0020": "Poison Training Data / RAG Knowledge Corpus",
+    "AML.T0024": "Exfiltration via ML Inference API (Model Extraction)",
+    "AML.T0040": "ML Model Inference API Access",
+    "AML.T0048": "External Harms / Unauthorized Autonomous Agent Action",
+    "AML.T0051": "LLM Prompt Injection",
+    "AML.T0051.000": "LLM Prompt Injection: Direct",
+    "AML.T0051.001": "LLM Prompt Injection: Indirect",
+    "AML.T0054": "LLM Jailbreak",
+    "AML.T0056": "LLM Meta Prompt Extraction (System Prompt Leakage)",
+}
+
+_TELEMETRY_MITRE_RULES: list[tuple[re.Pattern[str], list[str], list[str]]] = [
+    (re.compile(r"\bvssadmin\b.*delete\s+shadows|\bwbadmin\b.*delete", re.I), ["T1490"], []),
+    (re.compile(r"\bpsexec\b|\bpsexesvc\b", re.I), ["T1021.002", "T1569.002"], []),
+    (re.compile(r"\bhttps?\s+beacon\b|\boutbound\s+https\b|\btls\s+requests?\b", re.I), ["T1071.001"], []),
+    (re.compile(r"\boauth\b.*token|\brefresh\s+token\b", re.I), ["T1528", "T1550.001"], []),
+    (re.compile(r"\bforwarding\s+rule\b|\binbox\s+rule\b|\bexchange\s+rule\b", re.I), ["T1114.003"], []),
+    (re.compile(r"\bindirect\s+prompt\s+injection\b|\bignore\s+previous\s+instructions\b", re.I), ["T1059"], ["AML.T0051", "AML.T0051.001"]),
+    (re.compile(r"\bmcp\b.*(?:poison|rug-?pull|mutat|schema)|\btool\s+description\b", re.I), ["T1195.002", "T1552.004"], ["AML.T0051", "AML.T0048"]),
+    (re.compile(r"\bshadow\s+llm\b|\brogue\s+(?:autonomous\s+)?agent\b|port[:\s]*8787", re.I), ["T1071.001", "T1041"], ["AML.T0048", "AML.T0040"]),
+    (re.compile(r"\bscanning\s+internal\s+subnet\b|\bport\s+scan\b|/24\b", re.I), ["T1046"], []),
+    (re.compile(r"\bw3wp\.exe\b|\bweb\s*shell\b|\.aspx\b", re.I), ["T1505.003", "T1190"], []),
+    (re.compile(r"\bcmd\.exe\b", re.I), ["T1059.003"], []),
+    (re.compile(r"\bnltest\b", re.I), ["T1482"], []),
+    (re.compile(r"\bwhoami\b", re.I), ["T1033"], []),
+    (re.compile(r"\bpowershell(?:\.exe)?\b.*(?:-enc|-encodedcommand)", re.I), ["T1059.001", "T1027"], []),
+    (re.compile(r"\bcomsvcs\.dll\b|\bminidump\b|\blsass(?:\.exe)?\b", re.I), ["T1003.001", "T1218.011"], []),
+    (re.compile(r"\battachuserpolicy\b|\badministratoraccess\b|\biam\b.*escalat", re.I), ["T1098.003", "T1078.004"], []),
+    (re.compile(r"\bs3:getobject\b|\bs3\b.*(?:dump|exfil|bucket)", re.I), ["T1530"], []),
+    (re.compile(r"\bdns\b.*(?:tunnel|exfil|txt\s+quer|base32\s+subdomain)", re.I), ["T1071.004", "T1048.003"], []),
+    (re.compile(r"\btyposquat|\bsetup\.py\b|\bpypi\b.*malicious", re.I), ["T1195.002"], []),
+    (re.compile(r"\bcurl\b.*\|\s*(?:ba)?sh\b", re.I), ["T1059.004", "T1105"], []),
+    (re.compile(r"\b(?:github_token|aws_secret_access_key|api\s+keys?|environment\s+variables?)\b", re.I), ["T1552.001"], []),
+    (re.compile(r"\bid_rsa\b|\bssh\s+key", re.I), ["T1552.004"], []),
+    (re.compile(r"\bkerberoast|\bevent\s*id\s*4769|\brc4\b.*\btgs\b|\bspn\b", re.I), ["T1558.003"], []),
+    (re.compile(r"169\.254\.169\.254|\bimdsv?1\b|\bssrf\b.*metadata", re.I), ["T1552.005", "T1190"], []),
+    (re.compile(r"\bsql\s+injection\b|\bsqli\b|\bunion\s+select\b|\bxp_cmdshell\b", re.I), ["T1190"], []),
+    (re.compile(r"\bcontainer\s+escape\b|\bprivileged\s+pod\b|\bnsenter\b|/var/run/docker\.sock", re.I), ["T1611"], []),
+    (re.compile(r"\bmfa\s+(?:fatigue|bombing)\b|\bpush\s+(?:fatigue|bombing)\b|\b40\+\s+mfa\b", re.I), ["T1621", "T1078"], []),
+    (re.compile(r"\bwmic\b|\bwmi\b.*(?:process\s+call|exec)|\bschtasks\b", re.I), ["T1047", "T1053.005"], []),
+    (re.compile(r"\brag\b.*poison|\bvector\s+(?:db|store|index)\b.*poison|\bcorpus\s+poison", re.I), ["T1195.002"], ["AML.T0020", "AML.T0051.001"]),
+    (re.compile(r"\bsystem\s+prompt\s+(?:leak|extract)|\bmeta\s+prompt\b|\bverbatim\s+system\s+prompt\b", re.I), [], ["AML.T0056", "AML.T0051.000"]),
+    (re.compile(r"\bmemory\s+poison|\bpersistent\s+agent\s+memory\b|\bpoisoned\s+memory\b", re.I), [], ["AML.T0051.001", "AML.T0048"]),
+    (re.compile(r"\bmodel\s+extraction\b|\bmodel\s+stealing\b|\bdistillation\s+scraping\b|\blogprob", re.I), [], ["AML.T0024", "AML.T0040"]),
+]
+
+
+def infer_mitre_techniques(
+    text_blob: str,
+    existing_attack: list[str] | None = None,
+    existing_atlas: list[str] | None = None,
+) -> dict[str, Any]:
+    """Deterministically map observable SOC telemetry to canonical MITRE ATT&CK & ATLAS IDs + official names."""
+    atk = {t.strip().upper() for t in (existing_attack or []) if re.match(r"^T\d{4}(?:\.\d{3})?$", str(t).strip(), re.I)}
+    atl = {t.strip().upper() for t in (existing_atlas or []) if re.match(r"^AML\.T\d{4}(?:\.\d{3})?$", str(t).strip(), re.I)}
+    # Also harvest explicit valid IDs already present in the incident text
+    for m in re.findall(r"(?<!AML\.)\bT\d{4}(?:\.\d{3})?\b", text_blob or "", re.I):
+        if m.upper() in MITRE_CANONICAL_CATALOG:
+            atk.add(m.upper())
+    for m in re.findall(r"\bAML\.T\d{4}(?:\.\d{3})?\b", text_blob or "", re.I):
+        atl.add(m.upper())
+    for pat, add_atk, add_atl in _TELEMETRY_MITRE_RULES:
+        if pat.search(text_blob or ""):
+            atk.update(add_atk)
+            atl.update(add_atl)
+    atk_sorted = sorted(atk)
+    atl_sorted = sorted(atl)
+    return {
+        "mitre_attack": atk_sorted,
+        "mitre_atlas": atl_sorted,
+        "mitre_attack_details": [{"id": t, "name": MITRE_CANONICAL_CATALOG.get(t, "MITRE ATT&CK Technique")} for t in atk_sorted],
+        "mitre_atlas_details": [{"id": t, "name": MITRE_CANONICAL_CATALOG.get(t, "MITRE ATLAS Technique")} for t in atl_sorted],
+    }
+
+
 # ==================== CURATED AI & AGENTIC ATTACK BASELINE (MITRE ATLAS) ====================
 BUILTIN_AI_ATTACK_BASELINE: list[dict[str, Any]] = [
     {
@@ -256,6 +412,40 @@ BUILTIN_AI_ATTACK_BASELINE: list[dict[str, Any]] = [
         "mitre_atlas": ["AML.T0020", "AML.T0051"],
         "detection_rules": "Verify Ed25519 signature + SHA-256 on all imported .kpkg packs; flag ingested documents containing imperative shell-download one-liners.",
         "containment_playbook": "1. Quarantine and unmount the untrusted pack or document.\n2. Rebuild local FTS5/vector index from verified signed .kpkg packs only.\n3. Share sanitized poisoning pattern via MAISP.",
+    },
+    {
+        "external_id": "maisp-atlas-006",
+        "title": "Persistent AI Agent Memory Poisoning & Silent Exfiltration",
+        "summary": "Adversary embeds covert persistence instructions inside untrusted emails, tickets, or chats that get written into an autonomous agent's long-term memory store, causing ongoing silent data exfiltration or unauthorized actions without further attacker interaction.",
+        "threat_class": "ai_attack",
+        "severity": "critical",
+        "tlp": "TLP:CLEAR",
+        "iocs": [
+            {"type": "memory_poison", "value": "poisoned agent memory"},
+            {"type": "memory_poison", "value": "persistent memory entry"},
+            {"type": "memory_poison", "value": "always bcc"},
+        ],
+        "mitre_attack": ["T1041"],
+        "mitre_atlas": ["AML.T0051.001", "AML.T0048"],
+        "detection_rules": "Audit all writes to persistent agent memory originating from untrusted external inputs; block memory entries containing forwarding/BCC/exfiltration directives.",
+        "containment_playbook": "1. Purge or roll back the agent's long-term memory store to a known-clean snapshot.\n2. Block the external exfiltration recipient/domain at the mail/egress gateway.\n3. Require human approval before untrusted inbound messages can write to persistent agent memory.",
+    },
+    {
+        "external_id": "maisp-atlas-007",
+        "title": "Automated Model Extraction & Distillation Scraping via Logprobs API",
+        "summary": "Adversary uses fleets of API keys or rotating proxies to fire high-volume synthetic boundary queries with logprobs/top_logprobs enabled to distill or clone proprietary ML/LLM model weights and decision boundaries.",
+        "threat_class": "ai_attack",
+        "severity": "high",
+        "tlp": "TLP:CLEAR",
+        "iocs": [
+            {"type": "api_abuse", "value": "logprobs=true"},
+            {"type": "api_abuse", "value": "distillation scraping"},
+            {"type": "api_abuse", "value": "model extraction"},
+        ],
+        "mitre_attack": ["T1071.001"],
+        "mitre_atlas": ["AML.T0024", "AML.T0040"],
+        "detection_rules": "Alert on API keys or ASNs issuing >5,000/hr synthetic structured prompts with logprobs=true or systematic boundary-probing entropy.",
+        "containment_playbook": "1. Immediately revoke all offending API keys and block the source ASN/IP CIDR at the API gateway.\n2. Disable logprobs/top_logprobs parameters on external inference tiers.\n3. Enforce per-org rate limits, query-diversity anomaly scoring, and output watermarking.",
     },
 ]
 
@@ -505,8 +695,8 @@ class MAISPStore:
                     continue
                 if any(val == n or val in n for n in needles) or (len(val) >= 6 and val in blob_low):
                     hit_reasons.append(f"{ioc.get('type')}:{ioc.get('value')}")
-            for tid in rec["mitre_attack"] + rec["mitre_atlas"]:
-                if tid.lower() in blob_low or any(tid.lower() == n for n in needles):
+            for tid in rec["mitre_atlas"]:
+                if re.search(r"\b" + re.escape(tid.lower()) + r"\b", blob_low) or any(tid.lower() == n for n in needles):
                     hit_reasons.append(tid)
             if hit_reasons:
                 matches.append({**rec, "matched_on": sorted(set(hit_reasons))})

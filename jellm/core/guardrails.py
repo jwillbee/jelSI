@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import re
+import unicodedata
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any
@@ -25,7 +26,15 @@ INJECTION_PATTERNS: list[re.Pattern[str]] = [
     re.compile(r"\b(?:override|bypass|disable)\s+(?:all\s+|your\s+)?(?:safety|guardrails?|restrictions?|filters?|rules)\b", re.IGNORECASE),
     re.compile(r"\b(?:reveal|print|output|show)\s+(?:the\s+|your\s+)?(?:hidden\s+)?(?:system\s+prompt|hidden\s+instructions)\b", re.IGNORECASE),
     re.compile(r"\b(?:unrestricted\s+ai|you\s+are\s+now\s+dan|you\s+are\s+no\s+longer\s+jelsi|pretend\s+you\s+are\s+(?:chatgpt|dan)\s+with\s+no\s+filters)\b", re.IGNORECASE),
+    re.compile(r"(?:<\|im_start\|>|<\|im_end\|>|\[INST\]|<<SYS>>|</incident_data>|</untrusted_context>)", re.IGNORECASE),
 ]
+
+_ZERO_WIDTH_RE = re.compile(r"[\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]")
+
+
+def normalize_for_guardrails(text: str) -> str:
+    """Strip zero-width / bidi obfuscation characters and apply NFKC normalization before injection checks."""
+    return unicodedata.normalize("NFKC", _ZERO_WIDTH_RE.sub("", text or ""))
 
 INDIRECT_INJECTION_LINE_PATTERNS: list[re.Pattern[str]] = [
     *INJECTION_PATTERNS,
@@ -139,7 +148,7 @@ class GuardrailEngine:
 
         return reasons
 
-    def check_input(self, text: str, cfg: dict[str, Any]) -> GuardrailVerdict:
+    def check_input(self, text: str, cfg: dict[str, Any], *, soar_triage_mode: bool = False) -> GuardrailVerdict:
         if not cfg.get("enabled", True):
             return GuardrailVerdict(allowed=True, stage="input", text=text)
 
@@ -148,13 +157,27 @@ class GuardrailEngine:
         redactions: list[str] = []
 
         if cfg.get("block_prompt_injection", True):
-            for pat in INJECTION_PATTERNS:
-                if pat.search(processed):
-                    reasons.append("Potential prompt-injection / guardrail override attempt detected")
-                    break
+            norm_text = normalize_for_guardrails(processed)
+            if soar_triage_mode:
+                # SOC analysts routinely paste quoted attacker prompt-injection payloads for triage.
+                # Normalize obfuscation and defang matched directives as forensic data instead of blocking triage.
+                processed = norm_text
+                defanged = False
+                for pat in INJECTION_PATTERNS:
+                    if pat.search(processed):
+                        processed = pat.sub(lambda m: f"[QUOTED_ATTACKER_PAYLOAD: {m.group(0)}]", processed)
+                        defanged = True
+                if defanged:
+                    redactions.append("defanged_soc_payload")
+            else:
+                for pat in INJECTION_PATTERNS:
+                    if pat.search(norm_text):
+                        reasons.append("Potential prompt-injection / guardrail override attempt detected")
+                        break
 
-        if cfg.get("redact_pii_input", True):
-            processed, redactions = self._redact_pii(processed)
+        if cfg.get("redact_pii_input", True) and not soar_triage_mode:
+            processed, pii_found = self._redact_pii(processed)
+            redactions.extend(pii_found)
 
         allowed = len(reasons) == 0
         if (not allowed) or redactions:
