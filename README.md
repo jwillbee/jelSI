@@ -1,32 +1,41 @@
-# jelLM — jel Language Model (Local-First, Scalable, Adaptive LLM)
+# jelSI — jel Synaptic Intelligence (Local-First Private AI Platform)
 
-**jelLM** is a cross-platform (Windows, macOS, Linux) local AI platform designed to run smoothly on minimal hardware (**default 16 GB RAM / 100 GB storage**, **minimum 8 GB RAM / 50 GB storage**) and scale cleanly upward to 32 GB / 64 GB+ workstations and external storage.
+**jelSI** (*jel Synaptic Intelligence*) is a cross-platform, local-first AI platform built for Windows, macOS, and Linux. It runs smoothly on standard 16 GB RAM hardware (minimum 8 GB RAM / 50 GB storage), automatically tunes model selection to your hardware, and scales upward across multi-machine encrypted meshes and specialized editions including **jelSI · SOAR**.
 
-## Key Capabilities
-1. **Scalable Hardware Limits & External Storage**:
-   - Presents live detected RAM, disk, and accelerator ceilings with adjustable limits (**8 GB min / 16 GB default RAM**; **50 GB min / 100 GB default storage**; scalable upward whenever hardware or attached storage allows).
-   - Scalable GGUF catalog from **1.5B Compact (8GB+)** and **3B–7B Standard (16GB)** up to **14B / 32B / 70B Workstation** models with dynamic RAM-fit badges.
-   - Connect **Physical External Storage** (USB SSD/HDD, SD card, secondary drives, NAS) and **Cloud Storage** (synced OneDrive/Google Drive/Dropbox/iCloud folders or S3/R2/MinIO/WebDAV endpoints) with I/O latency probing and clear response-time warnings.
-2. **Offline-First Architecture**: 100% air-gapped by default—local weights, local SQLite hybrid vector/BM25 RAG, local UI assets, and a hard network gate that blocks outbound internet requests unless enabled.
-3. **Controlled Internet Access (Settings)**: Opt-in web search (DuckDuckGo, zero API keys) and URL fetching governed by user instructions, domain allowlists/blocklists, and automatic PII scrubbing.
-4. **Training & Grounding Studio**:
-   - Upload `.txt`, `.md`, `.pdf`, `.csv`, `.json`, or source code into the local Grounding Knowledge Base.
-   - Teach corrections and ideal responses (`sft_dataset.jsonl`, `dpo_dataset.jsonl`).
-   - Train the local **Neural Relevance Reranker** (NumPy MLP + Adam) and the built-in pure-NumPy **Causal Micro-Transformer** directly on CPU.
-   - Export portable `.jellmpack` upgrade bundles so learned knowledge carries forward across model upgrades.
-5. **Multi-LLM Interop & jeMesh Clustering**:
-   - Connect to sibling LLMs (Ollama, LM Studio, OpenAI-compatible, Anthropic, Gemini, other jeLLM nodes) for multi-LLM council consultation.
-   - Ed25519-signed `jellm-mesh/1.0` peer handshakes and privacy-filtered interactive knowledge sharing (see `docs/CLUSTER_PROTOCOL.md`).
-   - OpenAI-compatible local endpoint (`/v1/chat/completions`, `/v1/models`).
-6. **Multi-Stage User Guardrails**: Input/output topic, keyword, and regex restrictions, prompt-injection shield, automatic PII redaction, system-policy compilation, live tester, and audit log.
-7. **One-Click Desktop Launcher (Windows, macOS, Linux)**:
-   - Windows: Desktop shortcut (`jeLLM.lnk`) via `launchers/install_windows.ps1`
-   - macOS: Native `~/Desktop/jeLLM.app` via `launchers/install_macos.sh`
-   - Linux: Native `~/Desktop/jellm.desktop` via `launchers/install_linux.sh`
+---
+
+## Core Capabilities
+
+1. **Private, Offline-First Local Runtime**:
+   - Runs 100% locally in **Offline Mode** with zero outbound network traffic, native `llama.cpp` GPU (Vulkan/CUDA/Metal) and CPU acceleration, quantized KV cache, and automatic hardware-aware model selection.
+   - One-click **Online Mode** enables controlled web research, live public data APIs, and connected external tools governed by strict domain allowlists/blocklists and automatic PII scrubbing.
+2. **Cultivate (Portable Signed `.kpkg` Knowledge Packs)**:
+   - Research any topic automatically or ingest local `.txt`, `.md`, `.pdf`, `.csv`, `.json`, and source code into 4 KB-aligned, Ed25519-signed `.kpkg` Knowledge Packs.
+   - Audit, refine, deepen, and share `.kpkg` packs selectively with connected peers.
+3. **Connect (Searchable Integrations & Live Feeds)**:
+   - Browse by category or keyword to link everyday tools (Gmail, Outlook/Office 365, Google Drive, OneDrive, Notion, Obsidian, GitHub, Slack, Teams), enable zero-key live news and public data feeds (Reuters, AP, BLS, FRED, SEC EDGAR, NOAA, arXiv, NVD, CISA KEV), or pull community connectors from GitHub.
+   - Optionally escalate or gather consensus with external/LAN AI providers (Google Gemini, OpenAI, Anthropic Claude, xAI Grok, Ollama, LM Studio, vLLM).
+4. **Collaborate (Post-Quantum Encrypted `jelMesh`)**:
+   - Link multiple laptops and desktops over Post-Quantum encrypted LAN or WAN tunnels (`ML-KEM-768` + `X25519` hybrid key exchange, Ed25519 peer identity) to pool memory across nodes and share selected `.kpkg` packs securely.
+5. **Verified Math Sandbox & Document Studio**:
+   - Built-in offline Python sandbox verifies calculations accurately before responding.
+   - Local Document Studio compiles ready-to-share **PowerPoint (`.pptx`)**, **Word (`.docx`)**, **Excel (`.xlsx`)**, **PDF**, and **SVG/PNG charts** directly on your machine.
+6. **Multi-Stage Guardrails & Prompt-Injection Defense**:
+   - Configurable topic, keyword, and regex policies, Unicode/zero-width normalized prompt-injection shield, automatic PII/secret redaction, SOC forensic defanging mode, and local audit log.
+7. **jelSI · SOAR Edition & MAISP (Malware & AI Information Sharing Platform)**:
+   - Launch with `--edition soar` to run as a dedicated local SOC & Threat-Intelligence sidecar for **jelSOAR**.
+   - **MAISP** unifies classic Malware IOCs (IPs, SHA-256 hashes, domains, URLs, CVEs, Sigma rules) with **MITRE ATLAS** AI attack patterns (indirect prompt injection, MCP tool-description rug-pulls, RAG corpus poisoning, rogue autonomous agent C2, model extraction, and persistent agent memory poisoning).
+   - Mandatory local scrubber deterministically strips RFC1918 private IPs, emails, internal hostnames, PEM keys, Bearer/JWT tokens, DB URIs, AWS keys, and case IDs before sharing (`consume_only`, `peer_circle`, or opt-in `community_hub`).
+   - Pre-designated specialist agents (`/api/soar/analyze` and `/api/soar/agent`: `triage`, `hunter`, `responder`, and compact `aar` Delta AAR) with canonical MITRE ATT&CK / ICS / ATLAS grounding and TLP 2.0 (`TLP:CLEAR`, `TLP:GREEN`, `TLP:AMBER`, `TLP:RED`).
+
+---
 
 ## Quick Start
-- **Simple & Advanced Experience Modes**: Opens in a clean, beginner-friendly **Simple Mode** (with a Quick Start `?` guide, drag-and-drop file grounding, and 1-click Guardrail safety presets) while offering a 1-click **Advanced Mode** switch in the sidebar that unlocks all power-user tools (`.kpkg` 4KB-aligned knowledge packages, LoRA hot-swapping, Eval Bench, Micro-LLM training, SFT/DPO Dataset Curator, per-peer P2P ACLs, Flash Attention, and Speculative Decoding).
-- **Desktop Window**: Double-click the **jelLM** icon on your Desktop, or run `python run_jellm.py`
+
+- **Windows Desktop Installer**: Download the latest `jelSI-*-windows-x64-Setup.exe` from [GitHub Releases](https://github.com/jwillbee/jelSI/releases) or [jelsoar.com/products](https://jelsoar.com/products#jelsi).
+- **Run from Source (Desktop App)**: `python run_jellm.py`
+- **SOAR Edition (Desktop or Headless Sidecar)**:
+  - Desktop: `python run_jellm.py --edition soar`
+  - Headless sidecar for jelSOAR: `python run_jellm.py --edition soar --headless --port 18420`
 - **Browser Mode**: `python run_jellm.py --browser`
-- **Headless / Cluster Node**: `python run_jellm.py --server-only`
 - **Run Tests**: `pytest`
