@@ -22,9 +22,9 @@
    - Local Document Studio compiles ready-to-share **PowerPoint (`.pptx`)**, **Word (`.docx`)**, **Excel (`.xlsx`)**, **PDF**, and **SVG/PNG charts** directly on your machine.
 6. **Multi-Stage Guardrails & Prompt-Injection Defense**:
    - Configurable topic, keyword, and regex policies, Unicode/zero-width normalized prompt-injection shield, automatic PII/secret redaction, SOC forensic defanging mode, and local audit log.
-7. **jelSI · SOAR Edition & MAISP (Malware & AI Information Sharing Platform)**:
+7. **jelSI · SOAR Edition & MAITX (Malware & AI Threat Exchange)**:
    - Launch with `--edition soar` to run as a dedicated local SOC & Threat-Intelligence sidecar for **jelSOAR**.
-   - **MAISP** unifies classic Malware IOCs (IPs, SHA-256 hashes, domains, URLs, CVEs, Sigma rules) with **MITRE ATLAS** AI attack patterns (indirect prompt injection, MCP tool-description rug-pulls, RAG corpus poisoning, rogue autonomous agent C2, model extraction, and persistent agent memory poisoning).
+   - **MAITX** unifies classic Malware IOCs (IPs, SHA-256 hashes, domains, URLs, CVEs, Sigma rules) with **MITRE ATLAS** AI attack patterns (indirect prompt injection, MCP tool-description rug-pulls, RAG corpus poisoning, rogue autonomous agent C2, model extraction, and persistent agent memory poisoning).
    - Mandatory local scrubber deterministically strips RFC1918 private IPs, emails, internal hostnames, PEM keys, Bearer/JWT tokens, DB URIs, AWS keys, and case IDs before sharing (`consume_only`, `peer_circle`, or opt-in `community_hub`).
    - Pre-designated specialist agents (`/api/soar/analyze` and `/api/soar/agent`: `triage`, `hunter`, `responder`, and compact `aar` Delta AAR) with canonical MITRE ATT&CK / ICS / ATLAS grounding and TLP 2.0 (`TLP:CLEAR`, `TLP:GREEN`, `TLP:AMBER`, `TLP:RED`).
 
