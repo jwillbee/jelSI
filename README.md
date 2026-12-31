@@ -1,6 +1,6 @@
-# jelSI — jel Synaptic Intelligence (Local-First Private AI Platform)
+# jelSI â€” jel Synaptic Intelligence (Local-First Private AI Platform)
 
-**jelSI** (*jel Synaptic Intelligence*) is a cross-platform, local-first AI platform built for Windows, macOS, and Linux. It runs smoothly on standard 16 GB RAM hardware (minimum 8 GB RAM / 50 GB storage), automatically tunes model selection to your hardware, and scales upward across multi-machine encrypted meshes and specialized editions including **jelSI · SOAR**.
+**jelSI** (*jel Synaptic Intelligence*) is a cross-platform, local-first AI platform built for Windows, macOS, and Linux. It runs smoothly on standard 16 GB RAM hardware (minimum 8 GB RAM / 50 GB storage), automatically tunes model selection to your hardware, and scales upward across multi-machine encrypted meshes and specialized editions including **jelSI Â· SOAR**.
 
 ---
 
@@ -22,7 +22,7 @@
    - Local Document Studio compiles ready-to-share **PowerPoint (`.pptx`)**, **Word (`.docx`)**, **Excel (`.xlsx`)**, **PDF**, and **SVG/PNG charts** directly on your machine.
 6. **Multi-Stage Guardrails & Prompt-Injection Defense**:
    - Configurable topic, keyword, and regex policies, Unicode/zero-width normalized prompt-injection shield, automatic PII/secret redaction, SOC forensic defanging mode, and local audit log.
-7. **jelSI · SOAR Edition & MAITX (Malware & AI Threat Exchange)**:
+7. **jelSI Â· SOAR Edition & MAITX (Malware & AI Threat Exchange)**:
    - Launch with `--edition soar` to run as a dedicated local SOC & Threat-Intelligence sidecar for **jelSOAR**.
    - **MAITX** unifies classic Malware IOCs (IPs, SHA-256 hashes, domains, URLs, CVEs, Sigma rules) with **MITRE ATLAS** AI attack patterns (indirect prompt injection, MCP tool-description rug-pulls, RAG corpus poisoning, rogue autonomous agent C2, model extraction, and persistent agent memory poisoning).
    - Mandatory local scrubber deterministically strips RFC1918 private IPs, emails, internal hostnames, PEM keys, Bearer/JWT tokens, DB URIs, AWS keys, and case IDs before sharing (`consume_only`, `peer_circle`, or opt-in `community_hub`).
@@ -32,7 +32,7 @@
 
 ## Quick Start
 
-- **Windows Desktop Installer**: Download the latest `jelSI-*-windows-x64-Setup.exe` from [GitHub Releases](https://github.com/jwillbee/jelSI/releases) or [jelsoar.com/products](https://jelsoar.com/products#jelsi).
+- **Windows Desktop Installer**: Download the latest `jelSI-*-windows-x64-Setup.exe` from [GitHub Releases](https://github.com/jelsoar/jelSI/releases) or [jelsoar.com/products](https://jelsoar.com/products#jelsi).
 - **Run from Source (Desktop App)**: `python run_jellm.py`
 - **SOAR Edition (Desktop or Headless Sidecar)**:
   - Desktop: `python run_jellm.py --edition soar`

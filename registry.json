@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "repo": "jwillbee/jelSI",
+  "repo": "jelsoar/jelSI",
   "connectors": [
     {
       "id": "gmail",

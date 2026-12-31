@@ -18,7 +18,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
-DEFAULT_UPDATE_REPO = "jwillbee/jelSI"
+DEFAULT_UPDATE_REPO = "jelsoar/jelSI"
 DAILY_INTERVAL_SEC = 86400
 
 

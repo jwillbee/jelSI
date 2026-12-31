@@ -235,11 +235,11 @@
     const accel = eng.gpu_backend ? `${eng.gpu_backend}${eng.gpu_layers_active > 0 ? " GPU" : " CPU"}` : "Local";
 
     const activeModelEl = $("#chat-active-model");
-    if (activeModelEl) activeModelEl.textContent = `${cleanName} · ${accel}`;
+    if (activeModelEl) activeModelEl.textContent = `${cleanName} Â· ${accel}`;
     if ($("#models-active-name")) $("#models-active-name").textContent = cleanName;
     $("#models-accel-badge").textContent = running ? `${accel} Accelerated` : "Hardware-Agnostic Auto";
     $("#models-engine-meta").textContent = running
-      ? `Running ${activeModel} on port ${eng.port || 8421} · ${eng.gpu_layers_active > 0 ? "GPU offload active" : "CPU mode"}`
+      ? `Running ${activeModel} on port ${eng.port || 8421} Â· ${eng.gpu_layers_active > 0 ? "GPU offload active" : "CPU mode"}`
       : (eng.last_error ? `Paused: ${eng.last_error}` : `Ready to start ${activeModel} locally on demand.`);
 
     const dot = $("#engine-dot");
@@ -287,8 +287,8 @@
       const hasEngine = Boolean(state.engine?.runtime_installed || setupObj?.runtime_installed);
       const subEl = $("#setup-banner-sub");
       if (hasEngine) {
-        if (titleEl) titleEl.textContent = "Local AI Engine Ready ✓ — Download Starter Model to Begin";
-        if (subEl) subEl.textContent = "Your hardware-accelerated local AI engine is already installed! Download Qwen3-4B (2.33 GB) once — everything runs 100% offline afterward.";
+        if (titleEl) titleEl.textContent = "Local AI Engine Ready âœ“ â€” Download Starter Model to Begin";
+        if (subEl) subEl.textContent = "Your hardware-accelerated local AI engine is already installed! Download Qwen3-4B (2.33 GB) once â€” everything runs 100% offline afterward.";
         if (btn) { btn.disabled = false; btn.textContent = "Download Starter Model (Qwen3-4B)"; }
       } else {
         if (titleEl) titleEl.textContent = "First-time setup needed: Install Local AI Engine & Starter Model";
@@ -331,7 +331,7 @@
       state._setupDoneToasted = false;
       const st = await api("/api/runtime/setup", { method: "POST", body: { include_model: true } });
       renderSetupBanner(st, true);
-      toast("Downloading local AI engine & starter model — watch progress at top!", "ok");
+      toast("Downloading local AI engine & starter model â€” watch progress at top!", "ok");
     } catch (e) {
       toast(e.message, "err");
     }
@@ -349,7 +349,7 @@
       const res = await api(running ? "/api/engine/stop" : "/api/engine/start", { method: "POST" });
       state.engine = res.engine || state.engine;
       renderEngineState();
-      toast(running ? "Local AI engine stopped" : (res.started ? "Local AI engine is ready!" : (state.engine?.last_error || "Could not start engine — click Install Engine")), res.started || running ? "ok" : "err");
+      toast(running ? "Local AI engine stopped" : (res.started ? "Local AI engine is ready!" : (state.engine?.last_error || "Could not start engine â€” click Install Engine")), res.started || running ? "ok" : "err");
     } catch (e) {
       toast(e.message, "err");
     } finally {
@@ -440,12 +440,12 @@
       const fname = esc(p.filename || "");
       const kws = (p.trigger_keywords || []).slice(0, 5);
       const sampleTopic = kws[0] || p.name || "this topic";
-      const statusText = p.trained ? "✓ Active &amp; Learned" : "✓ Active";
+      const statusText = p.trained ? "âœ“ Active &amp; Learned" : "âœ“ Active";
       return `
         <div class="pack-card pack-list-row is-active">
           <div class="pack-row-info">
             <div class="pack-name">${esc(p.name || p.filename)}</div>
-            <div class="muted-xs pack-row-meta"><span class="status-ok-text">${statusText}</span> · ${esc(p.size_kb || 0)} KB · ${esc(p.privacy === "private" ? "Private" : "Shareable")}</div>
+            <div class="muted-xs pack-row-meta"><span class="status-ok-text">${statusText}</span> Â· ${esc(p.size_kb || 0)} KB Â· ${esc(p.privacy === "private" ? "Private" : "Shareable")}</div>
           </div>
           <div class="pack-card-foot">
             <button type="button" class="btn btn-secondary btn-xs btn-kpkg-try" data-pack-name="${esc(p.name || p.filename)}" data-topic="${esc(sampleTopic)}">Try in Chat</button>
@@ -521,7 +521,7 @@
             <span class="mini-pill ${d.enabled ? "pill-ok" : "pill-muted"}">${d.enabled ? "Active" : "Paused"}</span>
             ${(d.tags || []).map((t) => `<span class="tag-chip">${esc(t)}</span>`).join("")}
           </div>
-          <div class="list-row-sub">${esc(d.source)} · ${esc(d.chunk_count ?? d.chunks ?? "")} chunks</div>
+          <div class="list-row-sub">${esc(d.source)} Â· ${esc(d.chunk_count ?? d.chunks ?? "")} chunks</div>
         </div>
         <div class="list-row-actions">
           <button type="button" class="btn btn-ghost btn-xs advanced-only btn-doc-chunks" data-doc-id="${d.id}" data-doc-title="${esc(d.title)}">Chunks</button>
@@ -564,7 +564,7 @@
         }
       }
       if ($("#teach-stats") && res.reranker) {
-        $("#teach-stats").textContent = `Local neural reranker step: ${res.reranker.step || 0} · Saved SFT examples: ${res.sft_count ?? 0}`;
+        $("#teach-stats").textContent = `Local neural reranker step: ${res.reranker.step || 0} Â· Saved SFT examples: ${res.sft_count ?? 0}`;
       }
     } catch (_) {}
   }
@@ -586,7 +586,7 @@
     const selCount = state.selectedConnectors.size;
     const aiLbl = $("#composer-ais-label");
     const aiBtn = $("#btn-composer-ais");
-    if (aiLbl) aiLbl.textContent = selCount > 0 ? `Other AIs · ${selCount}` : "Other AIs";
+    if (aiLbl) aiLbl.textContent = selCount > 0 ? `Other AIs Â· ${selCount}` : "Other AIs";
     if (aiBtn) aiBtn.classList.toggle("active", selCount > 0);
   }
 
@@ -604,7 +604,7 @@
         <label class="popover-row ${checked ? "active" : ""}">
           <div class="list-row-body">
             <div style="font-weight:600;">${esc(c.name)}</div>
-            <div class="muted-xs">${esc(c.model || "")} · ${esc(c.base_url || "")}</div>
+            <div class="muted-xs">${esc(c.model || "")} Â· ${esc(c.base_url || "")}</div>
           </div>
           <input type="checkbox" class="council-chk" value="${esc(c.id)}" ${checked ? "checked" : ""} />
         </label>
@@ -675,13 +675,13 @@
           const allowDel = Boolean(p.acl?.allow_delegation);
           const shareKpkgs = p.acl?.share_kpkgs !== false;
           const disp = p.display_name || p.nickname || p.node_name || p.name || p.node_id;
-          const sharedSub = p.nickname && p.node_name && p.nickname !== p.node_name ? ` · Shared: ${p.node_name}` : "";
+          const sharedSub = p.nickname && p.node_name && p.nickname !== p.node_name ? ` Â· Shared: ${p.node_name}` : "";
           const lv = livenessMap[p.node_id];
           let livePill = `<span class="mini-pill pill-muted">Unchecked</span>`;
           if (lv) {
-            if (!lv.online) livePill = `<span class="mini-pill pill-warn">🔴 Offline</span>`;
-            else if (lv.collab_ready) livePill = `<span class="mini-pill pill-ok">🟢 Online · ${Math.round(lv.latency_ms || 0)}ms · Ready</span>`;
-            else livePill = `<span class="mini-pill pill-warn">🟡 Online · ${esc((lv.collab_reason || "Check remote trust").slice(0, 36))}</span>`;
+            if (!lv.online) livePill = `<span class="mini-pill pill-warn">ðŸ”´ Offline</span>`;
+            else if (lv.collab_ready) livePill = `<span class="mini-pill pill-ok">ðŸŸ¢ Online Â· ${Math.round(lv.latency_ms || 0)}ms Â· Ready</span>`;
+            else livePill = `<span class="mini-pill pill-warn">ðŸŸ¡ Online Â· ${esc((lv.collab_reason || "Check remote trust").slice(0, 36))}</span>`;
           }
           return `
           <div class="peer-row-wrap">
@@ -692,7 +692,7 @@
                   ${livePill}
                   <span class="mini-pill ${isTrusted ? "pill-ok" : "pill-warn"}">${isTrusted ? "Trusted" : "Pending"}</span>
                 </div>
-                <div class="list-row-sub">${esc(p.endpoint || p.url || "")}${esc(sharedSub)} · ID ${esc((p.node_id || "").slice(0, 12))}</div>
+                <div class="list-row-sub">${esc(p.endpoint || p.url || "")}${esc(sharedSub)} Â· ID ${esc((p.node_id || "").slice(0, 12))}</div>
               </div>
               <div class="list-row-actions">
                 <label class="cap-pill" style="cursor:pointer;" title="Allow this peer to run &amp; share Collaborative Mesh tasks">
@@ -701,9 +701,9 @@
                 </label>
                 <label class="cap-pill" style="cursor:pointer;" title="Show or hide your shareable .kpkg Knowledge Packs to this connection">
                   <input type="checkbox" class="peer-acl-kpkg-chk" data-peer-id="${esc(p.node_id)}" ${shareKpkgs ? "checked" : ""} />
-                  <span>${shareKpkgs ? "👁️ Show my .kpkgs" : "🙈 Hide my .kpkgs"}</span>
+                  <span>${shareKpkgs ? "ðŸ‘ï¸ Show my .kpkgs" : "ðŸ™ˆ Hide my .kpkgs"}</span>
                 </label>
-                <button type="button" class="btn btn-secondary btn-xs btn-peer-kpkgs" data-peer-id="${esc(p.node_id)}" data-peer-name="${esc(disp)}" title="Browse and download individual Knowledge Packs shared by this peer">📦 View Packs</button>
+                <button type="button" class="btn btn-secondary btn-xs btn-peer-kpkgs" data-peer-id="${esc(p.node_id)}" data-peer-name="${esc(disp)}" title="Browse and download individual Knowledge Packs shared by this peer">ðŸ“¦ View Packs</button>
                 <button type="button" class="btn btn-ghost btn-xs btn-peer-rename" data-peer-id="${esc(p.node_id)}" data-current-nick="${esc(p.nickname || "")}" data-shared-name="${esc(p.node_name || "")}" title="Set a local nickname override (or leave blank to show their shared display name)">Nickname</button>
                 <button type="button" class="btn btn-secondary btn-xs btn-peer-pull" data-peer-id="${esc(p.node_id)}">Pull Knowledge</button>
                 <label class="switch" title="Trust this device">
@@ -731,9 +731,9 @@
     if (abPeerSel) {
       const prevVal = abPeerSel.value || "";
       abPeerSel.innerHTML =
-        `<option value="">🤝 No Peer AI (Local Only)</option>` +
+        `<option value="">ðŸ¤ No Peer AI (Local Only)</option>` +
         connectors
-          .map((c) => `<option value="${esc(c.id)}">🤝 ${esc(c.name)} (${esc(c.model || "API")})</option>`)
+          .map((c) => `<option value="${esc(c.id)}">ðŸ¤ ${esc(c.name)} (${esc(c.model || "API")})</option>`)
           .join("");
       if (prevVal && connectors.some((c) => c.id === prevVal)) {
         abPeerSel.value = prevVal;
@@ -791,13 +791,13 @@
       totalScore += Number(lv.compute_score || pc.compute_score || 0);
     }
     const modeTxt = totalNodes > 1
-      ? `<strong>⚡ ${totalNodes} jelMesh Nodes Ready</strong>`
-      : `<strong>⚡ 1 Local Node</strong> <span class="muted-xs">(Connect &amp; trust another jelSI device below to pool hardware)</span>`;
+      ? `<strong>âš¡ ${totalNodes} jelMesh Nodes Ready</strong>`
+      : `<strong>âš¡ 1 Local Node</strong> <span class="muted-xs">(Connect &amp; trust another jelSI device below to pool hardware)</span>`;
     strip.innerHTML = `
       ${modeTxt}
-      <span class="mini-pill pill-accent">⚡ Combined Score: ${Math.round(totalScore)}</span>
-      ${totalRam ? `<span class="mini-pill pill-ok">🧠 ${totalRam.toFixed(0)} GB Combined RAM</span>` : ""}
-      ${totalCores ? `<span class="mini-pill pill-muted">⚙️ ${totalCores} Total Cores</span>` : ""}
+      <span class="mini-pill pill-accent">âš¡ Combined Score: ${Math.round(totalScore)}</span>
+      ${totalRam ? `<span class="mini-pill pill-ok">ðŸ§  ${totalRam.toFixed(0)} GB Combined RAM</span>` : ""}
+      ${totalCores ? `<span class="mini-pill pill-muted">âš™ï¸ ${totalCores} Total Cores</span>` : ""}
     `;
   }
 
@@ -906,22 +906,22 @@
         : nd.isSelf
           ? "#6366F1"
           : online === false ? "#F43F5E" : (ready ? "#10B981" : "#F59E0B");
-      let statusTxt = nd.isSelf ? "🟢 LOCAL · ONLINE" : (nd.trusted ? "TRUSTED" : "PENDING");
+      let statusTxt = nd.isSelf ? "ðŸŸ¢ LOCAL Â· ONLINE" : (nd.trusted ? "TRUSTED" : "PENDING");
       if (nd.live?.status) {
-        statusTxt = `⚡ ${nd.live.status.toUpperCase()}${nd.live.task ? " · " + nd.live.task.slice(0, 14) : ""}`;
+        statusTxt = `âš¡ ${nd.live.status.toUpperCase()}${nd.live.task ? " Â· " + nd.live.task.slice(0, 14) : ""}`;
       } else if (!nd.isSelf && nd.liveness) {
-        if (!nd.liveness.online) statusTxt = "🔴 OFFLINE";
-        else if (nd.liveness.collab_ready) statusTxt = `🟢 ONLINE · ${Math.round(nd.liveness.latency_ms || 0)}ms · READY`;
-        else statusTxt = `🟡 ONLINE · CHECK TRUST`;
+        if (!nd.liveness.online) statusTxt = "ðŸ”´ OFFLINE";
+        else if (nd.liveness.collab_ready) statusTxt = `ðŸŸ¢ ONLINE Â· ${Math.round(nd.liveness.latency_ms || 0)}ms Â· READY`;
+        else statusTxt = `ðŸŸ¡ ONLINE Â· CHECK TRUST`;
       }
-      const crown = nd.isLeader ? "👑 " : "";
-      const scoreBadge = nd.score ? `⚡ ${Math.round(nd.score)}` : "⚡ --";
+      const crown = nd.isLeader ? "ðŸ‘‘ " : "";
+      const scoreBadge = nd.score ? `âš¡ ${Math.round(nd.score)}` : "âš¡ --";
       return `
         <g class="nodemap-node" data-nm-id="${esc(nd.id)}">
           <rect class="nm-box" x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw}" height="${bh}" rx="12" fill="var(--bg-surface)" stroke="${border}" stroke-width="2"/>
           <text x="${(x + 12).toFixed(1)}" y="${(y + 22).toFixed(1)}" fill="var(--text-1)" font-size="12.5" font-weight="700">${esc((crown + nd.name).slice(0, 19))}</text>
           <text x="${(x + bw - 10).toFixed(1)}" y="${(y + 22).toFixed(1)}" text-anchor="end" fill="${nd.isLeader ? "#F59E0B" : "#06B6D4"}" font-size="11" font-weight="700">${esc(scoreBadge)}</text>
-          <text x="${(x + 12).toFixed(1)}" y="${(y + 40).toFixed(1)}" fill="var(--text-3)" font-size="10.5">${esc(`${nd.gpu}${nd.ram ? " · " + nd.ram : ""}`.slice(0, 26))}</text>
+          <text x="${(x + 12).toFixed(1)}" y="${(y + 40).toFixed(1)}" fill="var(--text-3)" font-size="10.5">${esc(`${nd.gpu}${nd.ram ? " Â· " + nd.ram : ""}`.slice(0, 26))}</text>
           <text x="${(x + 12).toFixed(1)}" y="${(y + 56).toFixed(1)}" fill="${border}" font-size="10" font-weight="600">${esc(statusTxt.slice(0, 26))}</text>
         </g>
       `;
@@ -949,15 +949,15 @@
       : "";
 
     const liveLine = (!nd.isSelf && nd.liveness)
-      ? `<div class="muted-xs mt-4">Availability: <strong>${nd.liveness.online ? `🟢 Online (${Math.round(nd.liveness.latency_ms || 0)} ms)` : "🔴 Offline"}</strong> · ${esc(nd.liveness.collab_reason || "")}</div>`
+      ? `<div class="muted-xs mt-4">Availability: <strong>${nd.liveness.online ? `ðŸŸ¢ Online (${Math.round(nd.liveness.latency_ms || 0)} ms)` : "ðŸ”´ Offline"}</strong> Â· ${esc(nd.liveness.collab_reason || "")}</div>`
       : "";
 
     box.innerHTML = `
       <div class="row-between">
         <div>
-          <strong>${nd.isLeader ? "👑 " : ""}${esc(nd.name)}</strong>${sharedNote}
+          <strong>${nd.isLeader ? "ðŸ‘‘ " : ""}${esc(nd.name)}</strong>${sharedNote}
           <span class="mini-pill ${nd.isSelf ? "pill-accent" : (nd.trusted ? "pill-ok" : "pill-warn")}" style="margin-left:6px;">${nd.isSelf ? "This Device" : (nd.trusted ? "Trusted Peer" : "Pending")}</span>
-          <div class="muted-xs mt-4">Compute Score: <strong>${nd.score || "--"}</strong> · Hardware: ${esc(nd.gpu)} ${esc(nd.ram)} · Model: ${esc(nd.model || "Auto")}</div>
+          <div class="muted-xs mt-4">Compute Score: <strong>${nd.score || "--"}</strong> Â· Hardware: ${esc(nd.gpu)} ${esc(nd.ram)} Â· Model: ${esc(nd.model || "Auto")}</div>
           ${liveLine}
         </div>
         ${nd.isSelf ? "" : `
@@ -1010,20 +1010,20 @@
     }
     if (titleEl) {
       if (stage === "completed") {
-        titleEl.textContent = `✅ Collaborative Project Completed by Leader ${leaderName}`;
+        titleEl.textContent = `âœ… Collaborative Project Completed by Leader ${leaderName}`;
       } else if (myRunningTask) {
-        titleEl.textContent = `⚡ THIS DEVICE IS WORKING ON [${myRunningTask.task_id}]: ${myRunningTask.title}`;
+        titleEl.textContent = `âš¡ THIS DEVICE IS WORKING ON [${myRunningTask.task_id}]: ${myRunningTask.title}`;
       } else if (iAmLeader) {
-        titleEl.textContent = `👑 THIS DEVICE IS LEADING THIS PROJECT${meta?.message ? ` — ${meta.message}` : ""}`;
+        titleEl.textContent = `ðŸ‘‘ THIS DEVICE IS LEADING THIS PROJECT${meta?.message ? ` â€” ${meta.message}` : ""}`;
       } else {
-        titleEl.textContent = `⚡ LIVE MESH SYNC (Worker Node · ${myTasksCount} assigned here)${meta?.message ? ` — ${meta.message}` : ""}`;
+        titleEl.textContent = `âš¡ LIVE MESH SYNC (Worker Node Â· ${myTasksCount} assigned here)${meta?.message ? ` â€” ${meta.message}` : ""}`;
       }
     }
 
     if (leaderBadge) {
-      const tie = elec?.tie_broken_randomly ? " · 2.5% Tie-Break" : "";
-      const sc = elec?.leader_score ? ` (⚡ ${Math.round(elec.leader_score)}${tie})` : "";
-      leaderBadge.textContent = `👑 Leader: ${leaderName}${sc}`;
+      const tie = elec?.tie_broken_randomly ? " Â· 2.5% Tie-Break" : "";
+      const sc = elec?.leader_score ? ` (âš¡ ${Math.round(elec.leader_score)}${tie})` : "";
+      leaderBadge.textContent = `ðŸ‘‘ Leader: ${leaderName}${sc}`;
     }
 
     // Update 4-step Beehive Phase Stepper
@@ -1044,32 +1044,32 @@
     if (skipBox) {
       if (skipped.length) {
         skipBox.classList.remove("hidden");
-        skipBox.innerHTML = `<strong>⚠️ ${skipped.length} peer(s) could not join this run:</strong> ` +
-          skipped.map((s) => `${esc(s.node_name)} (<em>${esc(s.reason)}</em>)`).join(" · ");
+        skipBox.innerHTML = `<strong>âš ï¸ ${skipped.length} peer(s) could not join this run:</strong> ` +
+          skipped.map((s) => `${esc(s.node_name)} (<em>${esc(s.reason)}</em>)`).join(" Â· ");
       } else {
         skipBox.classList.add("hidden");
       }
     }
 
     if (!taskArr.length) {
-      list.innerHTML = `<div class="muted-xs">👑 Leader ${esc(leaderName)} is establishing the collaborative task list before assigning nodes...</div>`;
+      list.innerHTML = `<div class="muted-xs">ðŸ‘‘ Leader ${esc(leaderName)} is establishing the collaborative task list before assigning nodes...</div>`;
       return;
     }
     list.innerHTML = taskArr.map((t) => {
       const st = String(t.status || "pending").toLowerCase();
       const isMine = Boolean(selfId && t.assigned_node_id === selfId);
-      let pill = `<span class="mini-pill pill-muted">⏳ Queued</span>`;
-      if (st === "planned") pill = `<span class="mini-pill pill-muted">📋 Planned</span>`;
-      else if (st === "running") pill = `<span class="mini-pill pill-accent">⚡ Working...</span>`;
-      else if (t.verified) pill = `<span class="mini-pill pill-ok">✓ Verified${t.latency_ms ? ` · ${(t.latency_ms / 1000).toFixed(1)}s` : ""}</span>`;
-      else if (st === "completed") pill = `<span class="mini-pill pill-ok">✅ Done${t.latency_ms ? ` · ${(t.latency_ms / 1000).toFixed(1)}s` : ""}</span>`;
-      else if (st === "failed") pill = `<span class="mini-pill pill-warn">⚠️ Failed</span>`;
+      let pill = `<span class="mini-pill pill-muted">â³ Queued</span>`;
+      if (st === "planned") pill = `<span class="mini-pill pill-muted">ðŸ“‹ Planned</span>`;
+      else if (st === "running") pill = `<span class="mini-pill pill-accent">âš¡ Working...</span>`;
+      else if (t.verified) pill = `<span class="mini-pill pill-ok">âœ“ Verified${t.latency_ms ? ` Â· ${(t.latency_ms / 1000).toFixed(1)}s` : ""}</span>`;
+      else if (st === "completed") pill = `<span class="mini-pill pill-ok">âœ… Done${t.latency_ms ? ` Â· ${(t.latency_ms / 1000).toFixed(1)}s` : ""}</span>`;
+      else if (st === "failed") pill = `<span class="mini-pill pill-warn">âš ï¸ Failed</span>`;
       const nodeBadge = t.assigned_node_name
-        ? `<span class="mini-pill ${isMine ? "pill-ok" : "pill-accent"}">${isMine ? "★ THIS DEVICE: " : ""}${esc(t.assigned_node_name)}</span>`
+        ? `<span class="mini-pill ${isMine ? "pill-ok" : "pill-accent"}">${isMine ? "â˜… THIS DEVICE: " : ""}${esc(t.assigned_node_name)}</span>`
         : `<span class="mini-pill pill-muted">Pending Assignment</span>`;
       const errNote = t.error ? `<div class="muted-xs" style="color:#F59E0B;">${esc(t.error)}</div>` : "";
       const prevNote = t.output_preview
-        ? `<div class="muted-xs mt-4" style="opacity:0.85;">${esc(t.output_preview)}${t.output_preview.length >= 175 ? "…" : ""}</div>`
+        ? `<div class="muted-xs mt-4" style="opacity:0.85;">${esc(t.output_preview)}${t.output_preview.length >= 175 ? "â€¦" : ""}</div>`
         : "";
       return `
         <div class="list-row" style="${isMine && st === "running" ? "border-color:#06B6D4; background:rgba(6,182,212,0.08);" : ""}">
@@ -1095,21 +1095,21 @@
     const artBtns = arts.map((a) => {
       const kind = a.kind === "kpkg" ? "kpkg" : "export";
       const dlHref = `/api/cluster/collab/jobs/${encodeURIComponent(job.job_id)}/artifact/${kind}/${encodeURIComponent(a.filename)}`;
-      return `<a class="btn btn-primary btn-xs" href="${dlHref}" download="${esc(a.filename)}">⬇ ${esc(a.label || a.filename)}</a>`;
+      return `<a class="btn btn-primary btn-xs" href="${dlHref}" download="${esc(a.filename)}">â¬‡ ${esc(a.label || a.filename)}</a>`;
     }).join("");
-    const deliveredTxt = (ver.delivered_to || []).length ? ` · Output Saved To: ${(ver.delivered_to || []).join(", ")}` : "";
+    const deliveredTxt = (ver.delivered_to || []).length ? ` Â· Output Saved To: ${(ver.delivered_to || []).join(", ")}` : "";
     box.classList.remove("hidden");
     box.innerHTML = `
       <div class="row-between" style="flex-wrap:wrap; gap:8px;">
         <div>
-          <span class="mini-pill pill-ok">✨ Compiled Mesh Output</span>
+          <span class="mini-pill pill-ok">âœ¨ Compiled Mesh Output</span>
           <strong style="margin-left:6px;">${esc((job.prompt || "Project").slice(0, 88))}</strong>
-          <div class="muted-xs mt-4">👑 Leader: ${esc(job.leader_name || "")} · ${ver.verified_tasks ?? 0}/${ver.total_tasks ?? (job.tasks || []).length} tasks verified${esc(deliveredTxt)}</div>
+          <div class="muted-xs mt-4">ðŸ‘‘ Leader: ${esc(job.leader_name || "")} Â· ${ver.verified_tasks ?? 0}/${ver.total_tasks ?? (job.tasks || []).length} tasks verified${esc(deliveredTxt)}</div>
         </div>
         <div class="row-gap-wrap">
           ${artBtns}
           <button type="button" class="btn btn-secondary btn-xs btn-view-collab-job" data-job-id="${esc(job.job_id)}">Open Full Popup</button>
-          <button type="button" class="btn btn-secondary btn-xs btn-followup-collab-job" data-job-id="${esc(job.job_id)}">💬 Follow-Up</button>
+          <button type="button" class="btn btn-secondary btn-xs btn-followup-collab-job" data-job-id="${esc(job.job_id)}">ðŸ’¬ Follow-Up</button>
         </div>
       </div>
       <div class="msg-body scroll-y-max mt-10" style="max-height:280px; border-top:1px solid var(--border); padding-top:10px;">${renderMarkdown(job.final_output)}</div>
@@ -1143,20 +1143,20 @@
       const ver = j.verification || {};
       const tieBadge = elec.tie_broken_randomly ? `<span class="mini-pill pill-warn">2.5% Tie</span>` : "";
       const ledByMe = j.leader_node_id && j.leader_node_id === selfId;
-      const leaderLabel = ledByMe ? `👑 Led by You` : `👑 Leader: ${j.leader_name || "Peer"}`;
+      const leaderLabel = ledByMe ? `ðŸ‘‘ Led by You` : `ðŸ‘‘ Leader: ${j.leader_name || "Peer"}`;
       const taskCounts = {};
       for (const t of (j.tasks || [])) {
         const nm = t.assigned_node_name || "Node";
         taskCounts[nm] = (taskCounts[nm] || 0) + 1;
       }
       const nodeChips = Object.entries(taskCounts)
-        .map(([nm, cnt]) => `<span class="collab-task-chip">⚡ ${esc(nm)}: ${cnt}</span>`)
+        .map(([nm, cnt]) => `<span class="collab-task-chip">âš¡ ${esc(nm)}: ${cnt}</span>`)
         .join("");
       const whenTxt = j.updated_at ? new Date(j.updated_at).toLocaleString() : "";
       const arts = ver.artifacts || [];
-      const artBadge = arts.length ? `<span class="mini-pill pill-ok">📦 ${arts.length} File${arts.length > 1 ? "s" : ""}</span>` : "";
+      const artBadge = arts.length ? `<span class="mini-pill pill-ok">ðŸ“¦ ${arts.length} File${arts.length > 1 ? "s" : ""}</span>` : "";
       const delivBadge = (ver.delivered_to || []).length
-        ? `<span class="mini-pill pill-muted">💾 ${esc((ver.delivered_to || []).join(", "))}</span>`
+        ? `<span class="mini-pill pill-muted">ðŸ’¾ ${esc((ver.delivered_to || []).join(", "))}</span>`
         : "";
       const totalTasks = ver.total_tasks ?? (j.tasks || []).length;
       const verTasks = ver.verified_tasks ?? 0;
@@ -1168,7 +1168,7 @@
           </div>
           <div class="collab-project-title">${esc(j.prompt || "Collaborative Project")}</div>
           <div style="display:flex; flex-wrap:wrap; gap:4px; align-items:center;">
-            <span class="mini-pill pill-ok">✓ ${verTasks}/${totalTasks} Verified</span>
+            <span class="mini-pill pill-ok">âœ“ ${verTasks}/${totalTasks} Verified</span>
             ${artBadge}
             ${delivBadge}
             ${tieBadge}
@@ -1177,10 +1177,10 @@
           <div class="collab-project-actions">
             <div class="row-gap" style="gap:5px;">
               <button type="button" class="btn btn-primary btn-xs btn-view-collab-job" data-job-id="${esc(j.job_id)}">Open</button>
-              <button type="button" class="btn btn-secondary btn-xs btn-rerun-collab-job" data-job-id="${esc(j.job_id)}" title="Re-run this exact prompt across jelMesh">🔄 Re-run</button>
-              <button type="button" class="btn btn-ghost btn-xs btn-copy-collab-prompt" data-job-id="${esc(j.job_id)}" title="Copy original prompt">📋 Prompt</button>
+              <button type="button" class="btn btn-secondary btn-xs btn-rerun-collab-job" data-job-id="${esc(j.job_id)}" title="Re-run this exact prompt across jelMesh">ðŸ”„ Re-run</button>
+              <button type="button" class="btn btn-ghost btn-xs btn-copy-collab-prompt" data-job-id="${esc(j.job_id)}" title="Copy original prompt">ðŸ“‹ Prompt</button>
             </div>
-            <button type="button" class="btn btn-ghost btn-xs btn-delete-collab-job" data-job-id="${esc(j.job_id)}" title="Delete from local history" style="color:#F43F5E;">🗑</button>
+            <button type="button" class="btn btn-ghost btn-xs btn-delete-collab-job" data-job-id="${esc(j.job_id)}" title="Delete from local history" style="color:#F43F5E;">ðŸ—‘</button>
           </div>
         </div>
       `;
@@ -1216,7 +1216,7 @@
         renderLiveTaskBoard(activeJob.election, activeJob.tasks, activeJob.election?.skipped_peers, activeJob);
         renderNodeMapSVG();
         if (badge) {
-          badge.textContent = "⚡ Live";
+          badge.textContent = "âš¡ Live";
           badge.classList.remove("hidden");
         }
       } else {
@@ -1254,7 +1254,7 @@
       if (showToast) {
         const onlineN = Object.values(state.cluster.liveness || {}).filter((x) => x.online).length;
         const syncedN = res.synced_jobs || 0;
-        toast(`Probed peers (${onlineN} online)${syncedN ? ` · Synced ${syncedN} project(s)` : ""}`, "ok");
+        toast(`Probed peers (${onlineN} online)${syncedN ? ` Â· Synced ${syncedN} project(s)` : ""}`, "ok");
       }
     } catch (_) {
       await loadCluster();
@@ -1296,17 +1296,17 @@
       const ver = job.verification || {};
       const tasks = job.tasks || [];
       const whenTxt = job.updated_at ? new Date(job.updated_at).toLocaleString() : "";
-      const delivTo = (ver.delivered_to || []).length ? ` · Delivered To: ${(ver.delivered_to || []).join(", ")}` : "";
+      const delivTo = (ver.delivered_to || []).length ? ` Â· Delivered To: ${(ver.delivered_to || []).join(", ")}` : "";
 
       if ($("#collab-modal-title")) $("#collab-modal-title").textContent = (job.prompt || "Collaborative Project").slice(0, 96);
       if ($("#collab-modal-meta")) {
-        $("#collab-modal-meta").textContent = `👑 Leader: ${job.leader_name || "Leader"} (Score ${elec.leader_score ?? "--"}) · ${ver.verified_tasks ?? 0}/${ver.total_tasks ?? tasks.length} tasks verified${delivTo}${whenTxt ? ` · ${whenTxt}` : ""}`;
+        $("#collab-modal-meta").textContent = `ðŸ‘‘ Leader: ${job.leader_name || "Leader"} (Score ${elec.leader_score ?? "--"}) Â· ${ver.verified_tasks ?? 0}/${ver.total_tasks ?? tasks.length} tasks verified${delivTo}${whenTxt ? ` Â· ${whenTxt}` : ""}`;
       }
       if ($("#collab-modal-prompt-box")) {
         $("#collab-modal-prompt-box").textContent = job.prompt || "";
       }
       if ($("#btn-collab-tab-tasks")) {
-        $("#btn-collab-tab-tasks").textContent = `⚡ Node Tasks & Raw Outputs (${tasks.length})`;
+        $("#btn-collab-tab-tasks").textContent = `âš¡ Node Tasks & Raw Outputs (${tasks.length})`;
       }
 
       const taskCountByNode = {};
@@ -1319,7 +1319,7 @@
         const cands = (elec.candidates || []).map((c) => {
           const cnt = taskCountByNode[c.node_id] ?? taskCountByNode[c.node_name] ?? 0;
           const isL = c.node_id === elec.leader_node_id;
-          return `<span class="collab-task-chip" style="${isL ? "border-color:#F59E0B;" : ""}">${isL ? "👑 " : "⚡ "}${esc(c.node_name)} · ⚡ ${Math.round(c.compute_score || 0)} · <strong>${cnt} task${cnt === 1 ? "" : "s"}</strong></span>`;
+          return `<span class="collab-task-chip" style="${isL ? "border-color:#F59E0B;" : ""}">${isL ? "ðŸ‘‘ " : "âš¡ "}${esc(c.node_name)} Â· âš¡ ${Math.round(c.compute_score || 0)} Â· <strong>${cnt} task${cnt === 1 ? "" : "s"}</strong></span>`;
         }).join("");
         elecHost.innerHTML = `
           <div class="muted-xs"><strong>Mesh Workload &amp; Leader Election</strong> ${elec.tie_broken_randomly ? `(Random tie-break within ${elec.tie_margin_pct || 2.5}%)` : "(Highest compute score)"}:</div>
@@ -1334,12 +1334,12 @@
           artHost.classList.remove("hidden");
           artHost.innerHTML = `
             <div class="card" style="padding:10px 12px; background:rgba(16,185,129,0.08); border-color:rgba(16,185,129,0.35);">
-              <div class="muted-xs" style="color:#10B981;"><strong>📦 Generated Deliverables (${arts.length})</strong> — built &amp; verified by Leader ${esc(job.leader_name || "")}:</div>
+              <div class="muted-xs" style="color:#10B981;"><strong>ðŸ“¦ Generated Deliverables (${arts.length})</strong> â€” built &amp; verified by Leader ${esc(job.leader_name || "")}:</div>
               <div class="row-gap-wrap mt-6">
                 ${arts.map((a) => {
                   const kind = a.kind === "kpkg" ? "kpkg" : "export";
                   const dlHref = `/api/cluster/collab/jobs/${encodeURIComponent(job.job_id)}/artifact/${kind}/${encodeURIComponent(a.filename)}`;
-                  return `<a class="btn btn-primary btn-xs" href="${dlHref}" download="${esc(a.filename)}">⬇ ${esc(a.label || a.filename)} (${esc(a.size_kb ?? "--")} KB)</a>`;
+                  return `<a class="btn btn-primary btn-xs" href="${dlHref}" download="${esc(a.filename)}">â¬‡ ${esc(a.label || a.filename)} (${esc(a.size_kb ?? "--")} KB)</a>`;
                 }).join("")}
               </div>
             </div>
@@ -1353,10 +1353,10 @@
       const tasksHost = $("#collab-modal-tasks");
       if (tasksHost) {
         tasksHost.innerHTML = tasks.map((t) => {
-          const latTxt = t.latency_ms ? ` · ${(t.latency_ms / 1000).toFixed(1)}s` : "";
+          const latTxt = t.latency_ms ? ` Â· ${(t.latency_ms / 1000).toFixed(1)}s` : "";
           const sbPill = t.sandbox_stdout
-            ? `<span class="mini-pill pill-ok">🧪 Sandbox PASS</span>`
-            : (t.sandbox_error ? `<span class="mini-pill pill-warn">🧪 Sandbox Note</span>` : "");
+            ? `<span class="mini-pill pill-ok">ðŸ§ª Sandbox PASS</span>`
+            : (t.sandbox_error ? `<span class="mini-pill pill-warn">ðŸ§ª Sandbox Note</span>` : "");
           const sbBox = t.sandbox_stdout
             ? `<div class="mt-8"><div class="muted-xs" style="color:#10B981;"><strong>Verified Offline Sandbox Output:</strong></div><pre class="code-out mt-4">${esc(t.sandbox_stdout)}</pre></div>`
             : (t.sandbox_error ? `<div class="muted-xs mt-6" style="color:#F59E0B;">Sandbox note: ${esc(t.sandbox_error)}</div>` : "");
@@ -1371,9 +1371,9 @@
               <summary style="cursor:pointer; list-style:none; display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
                 <span><strong>[${esc(t.task_id)}]</strong> ${esc(t.title)}</span>
                 <span class="row-gap" style="gap:6px;">
-                  <span class="mini-pill pill-accent">⚡ ${esc(t.assigned_node_name || "")}</span>
+                  <span class="mini-pill pill-accent">âš¡ ${esc(t.assigned_node_name || "")}</span>
                   ${sbPill}
-                  <span class="mini-pill ${t.verified ? "pill-ok" : "pill-warn"}">${t.verified ? "Verified ✓" : esc(t.status || "Done")}${latTxt}</span>
+                  <span class="mini-pill ${t.verified ? "pill-ok" : "pill-warn"}">${t.verified ? "Verified âœ“" : esc(t.status || "Done")}${latTxt}</span>
                 </span>
               </summary>
               ${instNote}
@@ -1404,7 +1404,7 @@
     const pill = $("#beehive-followup-pill");
     const txt = $("#beehive-followup-text");
     if (pill) pill.classList.remove("hidden");
-    if (txt) txt.textContent = `💬 Following up on: "${(job.prompt || "Previous Project").slice(0, 80)}"`;
+    if (txt) txt.textContent = `ðŸ’¬ Following up on: "${(job.prompt || "Previous Project").slice(0, 80)}"`;
     closeModal("modal-collab-job");
     switchTab("collaborate");
     $("#mesh-collab-prompt")?.focus();
@@ -1486,7 +1486,7 @@
               }
             } else if (curEv === "node_drop") {
               if (data.job_id) state._activeMeshJobId = data.job_id;
-              if (txt) txt.textContent = data.message || "Node disconnected mid-project — waiting for your choice...";
+              if (txt) txt.textContent = data.message || "Node disconnected mid-project â€” waiting for your choice...";
               openNodeDropModal(data.job_id || state._activeMeshJobId, data.node_drop || data);
             } else if (curEv === "paused") {
               state._pausedMeshJobId = data.job_id || state._activeMeshJobId;
@@ -1496,12 +1496,12 @@
               const ptxt = $("#mesh-paused-text");
               if (ptxt) ptxt.textContent = data.verification?.paused_reason || "Paused until disconnected node(s) come back online.";
               banner?.classList.remove("hidden");
-              toast("Mesh project paused — you can resume when node(s) reconnect or continue with a lower model.", "ok");
+              toast("Mesh project paused â€” you can resume when node(s) reconnect or continue with a lower model.", "ok");
               await probeAndSyncCluster(false);
             } else if (curEv === "done") {
               if (bar) bar.style.width = "100%";
               const deliv = (data.verification?.delivered_to || []).join(", ");
-              if (txt) txt.textContent = `✓ Compiled & verified by Leader ${data.leader_name || "Leader"}${deliv ? ` · Saved to ${deliv}` : ""}!`;
+              if (txt) txt.textContent = `âœ“ Compiled & verified by Leader ${data.leader_name || "Leader"}${deliv ? ` Â· Saved to ${deliv}` : ""}!`;
               state._liveCollabElection = data.election || state._liveCollabElection;
               state._liveCollabTasks = data.tasks || state._liveCollabTasks;
               state._liveCollabStage = "completed";
@@ -1574,18 +1574,18 @@
       const rec = await api("/api/cluster/collab/recommend-model");
       const hw = rec.hardware || {};
       if (pill) {
-        pill.textContent = `Pooled: ${hw.online_node_count || 1} node${hw.online_node_count === 1 ? "" : "s"} · ${hw.total_pooled_ram_gb || 0} GB RAM${hw.rpc_pooling_available ? " · RPC" : ""}`;
+        pill.textContent = `Pooled: ${hw.online_node_count || 1} node${hw.online_node_count === 1 ? "" : "s"} Â· ${hw.total_pooled_ram_gb || 0} GB RAM${hw.rpc_pooling_available ? " Â· RPC" : ""}`;
       }
       if (sel) {
         const prev = sel.value;
         const best = rec.best_model || {};
         const opts = (rec.options || []).map((o) => {
-          const tag = o.is_best_fit ? " ★ Best Fit" : " (Lower / Faster Tier)";
+          const tag = o.is_best_fit ? " â˜… Best Fit" : " (Lower / Faster Tier)";
           const rpcNote = o.needs_rpc_pool ? " [RPC Pool]" : "";
-          const instNote = o.installed ? " ✓" : "";
+          const instNote = o.installed ? " âœ“" : "";
           return `<option value="${esc(o.filename)}">${esc(o.label)}${tag}${rpcNote}${instNote}</option>`;
         });
-        sel.innerHTML = `<option value="">Auto ★ ${esc(best.label || "Best Fit for Online Mesh")}</option>` + opts.join("");
+        sel.innerHTML = `<option value="">Auto â˜… ${esc(best.label || "Best Fit for Online Mesh")}</option>` + opts.join("");
         if (prev && [...sel.options].some((op) => op.value === prev)) sel.value = prev;
       }
     } catch (_) {}
@@ -1600,8 +1600,8 @@
       const opts = plan?.recommended_options || [];
       const defFn = plan?.default_fallback_model?.filename || "";
       sel.innerHTML = opts.map((o) => {
-        const star = o.filename === defFn ? " ★ Recommended" : "";
-        return `<option value="${esc(o.filename)}" ${o.filename === defFn ? "selected" : ""}>${esc(o.label)}${star}${o.installed ? " ✓" : ""}</option>`;
+        const star = o.filename === defFn ? " â˜… Recommended" : "";
+        return `<option value="${esc(o.filename)}" ${o.filename === defFn ? "selected" : ""}>${esc(o.label)}${star}${o.installed ? " âœ“" : ""}</option>`;
       }).join("") || `<option value="Qwen3-4B-Q4_K_M.gguf">Qwen 3 4B (Safe Lower Tier)</option>`;
     }
     openModal("modal-node-drop");
@@ -1636,7 +1636,7 @@
         <div class="list-row">
           <div class="list-row-body">
             <div class="list-row-title">${esc(inv.label || inv.endpoint)} <span class="mini-pill pill-accent">${esc(inv.auth_hint || "")}</span></div>
-            <div class="muted-xs">Expires: ${esc((inv.expires_at || "").slice(0, 16).replace("T", " "))} UTC · Redeemed: ${(inv.redeemed_by || []).length}</div>
+            <div class="muted-xs">Expires: ${esc((inv.expires_at || "").slice(0, 16).replace("T", " "))} UTC Â· Redeemed: ${(inv.redeemed_by || []).length}</div>
           </div>
           <button type="button" class="btn btn-ghost btn-xs btn-revoke-wan-invite" data-invite-id="${esc(inv.invite_id)}" style="color:#F43F5E;">Revoke</button>
         </div>
@@ -1674,7 +1674,7 @@
       }
       state.studioHistory = items;
       if (!items.length) {
-        host.innerHTML = `<div class="empty-state">No generated files yet — pick a format above and click <strong>Generate File</strong>!</div>`;
+        host.innerHTML = `<div class="empty-state">No generated files yet â€” pick a format above and click <strong>Generate File</strong>!</div>`;
         return;
       }
       host.innerHTML = items.map((f, idx) => {
@@ -1688,7 +1688,7 @@
         if (meta.charts) stats.push(`${meta.charts} chart${meta.charts === 1 ? "" : "s"}`);
         if (meta.diagrams) stats.push(`${meta.diagrams} diag`);
         const tsStr = f.created_at || f.modified_at ? new Date(f.created_at || f.modified_at).toLocaleString() : "";
-        const subParts = [stats.join(" · "), tsStr].filter(Boolean).join(" · ");
+        const subParts = [stats.join(" Â· "), tsStr].filter(Boolean).join(" Â· ");
         const promptPreview = (f.instructions || "").trim();
         return `
         <div class="list-row">
@@ -1698,8 +1698,8 @@
               <span class="mini-pill pill-accent">.${esc(f.format)}</span>
               <span class="muted-xs">${esc(f.size_kb)} KB</span>
             </div>
-            <div class="muted-xs">${esc(f.filename)}${subParts ? ` · ${esc(subParts)}` : ""}</div>
-            ${promptPreview ? `<div class="muted-xs" style="opacity:0.85;margin-top:2px;">Prompt: ${esc(promptPreview.length > 130 ? promptPreview.slice(0, 128) + "…" : promptPreview)}</div>` : ""}
+            <div class="muted-xs">${esc(f.filename)}${subParts ? ` Â· ${esc(subParts)}` : ""}</div>
+            ${promptPreview ? `<div class="muted-xs" style="opacity:0.85;margin-top:2px;">Prompt: ${esc(promptPreview.length > 130 ? promptPreview.slice(0, 128) + "â€¦" : promptPreview)}</div>` : ""}
           </div>
           <div class="list-row-actions">
             <button type="button" class="btn btn-primary btn-xs btn-view-export" data-filename="${esc(f.filename)}" title="Preview inside jelSI">View</button>
@@ -1727,10 +1727,10 @@
     const nativeBtn = $("#btn-doc-viewer-open-native");
     state._activeViewerFilename = fname;
     if (titleEl) titleEl.textContent = fname;
-    if (metaEl) metaEl.textContent = "Loading preview…";
+    if (metaEl) metaEl.textContent = "Loading previewâ€¦";
     if (dlEl) { dlEl.href = `/api/exports/${encodeURIComponent(fname)}`; dlEl.setAttribute("download", fname); }
     if (nativeBtn) nativeBtn.dataset.filename = fname;
-    if (bodyEl) bodyEl.innerHTML = `<div class="empty-state">Rendering document preview…</div>`;
+    if (bodyEl) bodyEl.innerHTML = `<div class="empty-state">Rendering document previewâ€¦</div>`;
     openModal("modal-doc-viewer");
 
     let data = null;
@@ -1749,7 +1749,7 @@
       if (bodyEl) bodyEl.innerHTML = `<div class="empty-state">Could not load inline preview (${esc(lastErr?.message || "Failed to fetch")}). Try <strong>Open in System App</strong> or <strong>Download</strong> above.</div>`;
       return;
     }
-    if (metaEl) metaEl.textContent = `${String(data.ext || "").toUpperCase()} · ${data.size_kb || 0} KB · Saved in data/exports/`;
+    if (metaEl) metaEl.textContent = `${String(data.ext || "").toUpperCase()} Â· ${data.size_kb || 0} KB Â· Saved in data/exports/`;
     if (!bodyEl) return;
     if (data.mode === "pdf" || data.mode === "iframe") {
       bodyEl.innerHTML = `<iframe src="${esc(data.inline_url)}" style="width:100%;height:70vh;border:none;border-radius:8px;background:#fff;"></iframe>`;
@@ -1790,10 +1790,10 @@
     const jobId = `studio-${Date.now()}`;
     state._activeStudioJobId = jobId;
 
-    if (btn) { btn.disabled = true; btn.textContent = "Generating…"; }
+    if (btn) { btn.disabled = true; btn.textContent = "Generatingâ€¦"; }
     if (cancelBtn) { cancelBtn.classList.remove("hidden"); cancelBtn.disabled = false; }
     if (progBox) progBox.classList.remove("hidden");
-    if (progLbl) progLbl.textContent = `Starting ${state.studioFormat.toUpperCase()} generation…`;
+    if (progLbl) progLbl.textContent = `Starting ${state.studioFormat.toUpperCase()} generationâ€¦`;
     if (progPct) progPct.textContent = "4%";
     if (progFill) progFill.style.width = "4%";
 
@@ -1839,7 +1839,7 @@
           const ev = JSON.parse(dataStr);
           if (evName === "progress") {
             const pct = Math.max(0, Math.min(100, Number(ev.pct || 0)));
-            if (progLbl) progLbl.textContent = ev.message || "Working…";
+            if (progLbl) progLbl.textContent = ev.message || "Workingâ€¦";
             if (progPct) progPct.textContent = `${pct}%`;
             if (progFill) progFill.style.width = `${pct}%`;
           } else if (evName === "done") {
@@ -1867,14 +1867,14 @@
         if (meta.charts) statsParts.push(`${meta.charts} chart${meta.charts === 1 ? "" : "s"}`);
         if (meta.diagrams) statsParts.push(`${meta.diagrams} diagram${meta.diagrams === 1 ? "" : "s"}`);
         if (meta.tables) statsParts.push(`${meta.tables} table${meta.tables === 1 ? "" : "s"}`);
-        if (meta.visual_qa_passed === true) statsParts.push("Visual QA ✓");
+        if (meta.visual_qa_passed === true) statsParts.push("Visual QA âœ“");
         statsParts.push(`${res.size_kb} KB`);
         box.classList.remove("hidden");
         box.innerHTML = `
           <div class="row-between">
             <div>
-              <strong>✓ Created &amp; Verified: ${esc(res.filename)}</strong>
-              <div class="muted-xs">${esc(statsParts.join(" · "))} · Saved locally in <code>data/exports/</code></div>
+              <strong>âœ“ Created &amp; Verified: ${esc(res.filename)}</strong>
+              <div class="muted-xs">${esc(statsParts.join(" Â· "))} Â· Saved locally in <code>data/exports/</code></div>
             </div>
             <div class="row-gap">
               <button type="button" class="btn btn-primary btn-xs btn-view-export" data-filename="${esc(res.filename)}">View</button>
@@ -1885,7 +1885,7 @@
           </div>
           ${res.preview_svg ? `<div class="studio-svg-preview">${res.preview_svg}</div>` : ""}
         `;
-        toast(`Generated "${res.filename}" — opening live preview!`, "ok");
+        toast(`Generated "${res.filename}" â€” opening live preview!`, "ok");
         await loadStudioExports();
         state._activeViewerMeta = {
           filename: res.filename,
@@ -1925,7 +1925,7 @@
     if (cancelBtn) cancelBtn.disabled = true;
     try {
       await api("/api/studio/cancel", { method: "POST", body: { job_id: jid } });
-      if ($("#studio-progress-label")) $("#studio-progress-label").textContent = "Cancelling after current step…";
+      if ($("#studio-progress-label")) $("#studio-progress-label").textContent = "Cancelling after current stepâ€¦";
     } catch (_) {}
   }
 
@@ -1945,7 +1945,7 @@
       }
       if (btn) {
         btn.dataset.running = st.running ? "1" : "0";
-        btn.textContent = st.running ? "⏹ Stop Local RPC Worker" : "⚡ Start Local RPC Worker";
+        btn.textContent = st.running ? "â¹ Stop Local RPC Worker" : "âš¡ Start Local RPC Worker";
         btn.disabled = !st.binary_installed && !st.running;
       }
     } catch (_) {}
@@ -1974,7 +1974,7 @@
       if (res.path && inp) {
         inp.value = res.path;
         await loadProjectMemories();
-        toast("Workspace folder selected — click Save Settings to apply.", "ok");
+        toast("Workspace folder selected â€” click Save Settings to apply.", "ok");
       }
     } catch (err) {
       toast(err.message, "err");
@@ -1999,7 +1999,7 @@
             <div><span class="mini-pill pill-accent">${esc(ep.kind || "note")}</span> <span>${esc(ep.content)}</span></div>
             <div class="muted-xs">${esc(ep.workspace || "Global")}</div>
           </div>
-          <button type="button" class="btn btn-ghost btn-xs btn-del-project-mem" data-ep-id="${ep.id}" title="Delete memory">✕</button>
+          <button type="button" class="btn btn-ghost btn-xs btn-del-project-mem" data-ep-id="${ep.id}" title="Delete memory">âœ•</button>
         </div>
       `).join("");
     } catch (_) {}
@@ -2074,7 +2074,7 @@
       box.innerHTML = list.map((p) => {
         const pillCls = p.status === "applied" ? "pill-ok" : (p.status === "pending" ? "pill-warn" : "pill-accent");
         const diffsHtml = (p.files || []).map((f) => `
-          <details class="mt-4"><summary class="muted-xs"><strong>${esc(f.path)}</strong> (+${f.added_lines || 0} / -${f.removed_lines || 0}) · ${esc(f.syntax_note || "OK")}</summary>
+          <details class="mt-4"><summary class="muted-xs"><strong>${esc(f.path)}</strong> (+${f.added_lines || 0} / -${f.removed_lines || 0}) Â· ${esc(f.syntax_note || "OK")}</summary>
             <div class="diff-preview-box mt-4">${formatColoredDiff(f.diff || "(No diff)")}</div>
           </details>`).join("");
         return `
@@ -2108,7 +2108,7 @@
             <div><span class="mini-pill pill-accent">/${esc(s.command)}</span> <strong>${esc(s.name)}</strong></div>
             <div class="muted-xs">${esc(s.description || (s.instructions || "").slice(0, 100))}</div>
           </div>
-          ${s.builtin ? `<span class="muted-xs">Built-in</span>` : `<button type="button" class="btn btn-ghost btn-xs btn-del-skill" data-slug="${esc(s.slug)}">✕</button>`}
+          ${s.builtin ? `<span class="muted-xs">Built-in</span>` : `<button type="button" class="btn btn-ghost btn-xs btn-del-skill" data-slug="${esc(s.slug)}">âœ•</button>`}
         </div>
       `).join("");
     } catch (_) {}
@@ -2154,7 +2154,7 @@
     }).slice(0, 8);
     if (!filtered.length) { menu.classList.add("hidden"); return; }
     menu.classList.remove("hidden");
-    menu.innerHTML = filtered.map((c) => `<button type="button" class="slash-cmd-pill" data-slash-cmd="/${esc(c.cmd)} ">/${esc(c.cmd)} · ${esc(c.desc)}</button>`).join("");
+    menu.innerHTML = filtered.map((c) => `<button type="button" class="slash-cmd-pill" data-slash-cmd="/${esc(c.cmd)} ">/${esc(c.cmd)} Â· ${esc(c.desc)}</button>`).join("");
   }
 
   async function loadAutomations() {
@@ -2172,12 +2172,12 @@
             <div class="list-row">
               <div class="list-row-body">
                 <div><strong>${esc(a.name)}</strong> <span class="mini-pill ${a.enabled ? "pill-ok" : "pill-warn"}">${a.enabled ? "Active" : "Paused"}</span> <span class="mini-pill pill-accent">${esc(a.trigger_type)}: ${esc(a.schedule || a.watch_dir)}</span></div>
-                <div class="muted-xs">${esc(a.action_type)} · runs: ${a.run_count || 0} · ${esc((a.payload || "").slice(0, 75))}</div>
+                <div class="muted-xs">${esc(a.action_type)} Â· runs: ${a.run_count || 0} Â· ${esc((a.payload || "").slice(0, 75))}</div>
               </div>
               <div class="row-gap">
                 <button type="button" class="btn btn-secondary btn-xs btn-auto-run" data-aid="${esc(a.id)}">Run</button>
                 <button type="button" class="btn btn-ghost btn-xs btn-auto-toggle" data-aid="${esc(a.id)}" data-en="${a.enabled ? "0" : "1"}">${a.enabled ? "Pause" : "Resume"}</button>
-                <button type="button" class="btn btn-ghost btn-xs btn-auto-del" data-aid="${esc(a.id)}">✕</button>
+                <button type="button" class="btn btn-ghost btn-xs btn-auto-del" data-aid="${esc(a.id)}">âœ•</button>
               </div>
             </div>`).join("");
         }
@@ -2228,7 +2228,7 @@
       if (badge) {
         badge.textContent = st.local_stt_ready
           ? (st.stt_engine === "whisper.cpp" ? "Local Whisper STT + TTS Ready" : "Offline OS Speech + TTS Ready")
-          : "Read-Aloud Ready · Install Whisper for Mic";
+          : "Read-Aloud Ready Â· Install Whisper for Mic";
       }
       const setupMsg = $("#voice-setup-msg");
       if (setupMsg && st.setup && st.setup.status && st.setup.status !== "idle") {
@@ -2242,7 +2242,7 @@
           <div class="list-row">
             <div class="list-row-body">
               <div><strong>${esc(m.name)}</strong> <span class="muted-xs">${esc(m.size_mb)} MB</span></div>
-              <div class="muted-xs">${m.installed ? "✓ Installed in data/voice/" : "Optional on-demand download (0 MB until installed)"}</div>
+              <div class="muted-xs">${m.installed ? "âœ“ Installed in data/voice/" : "Optional on-demand download (0 MB until installed)"}</div>
             </div>
             ${m.installed ? `<span class="mini-pill pill-ok">Ready</span>` : `<button type="button" class="btn btn-secondary btn-xs btn-dl-whisper" data-mid="${esc(m.id)}">Download</button>`}
           </div>`).join("");
@@ -2316,7 +2316,7 @@
         toast("No microphone audio captured.", "info");
         return;
       }
-      toast("Transcribing voice locally…", "info");
+      toast("Transcribing voice locallyâ€¦", "info");
       try {
         const wavBlob = _encodeMonoWav16k(rec.chunks, rec.sampleRate || 48000);
         const fd = new FormData();
@@ -2331,7 +2331,7 @@
           inp.focus();
           toast("Transcribed locally!", "ok");
         } else {
-          toast("Didn't catch any speech — try speaking a little closer to your mic.", "info");
+          toast("Didn't catch any speech â€” try speaking a little closer to your mic.", "info");
         }
       } catch (err) {
         toast(err.message || "Local voice transcription failed.", "err");
@@ -2367,8 +2367,8 @@
         proc.connect(ctx.destination);
         state._voiceRec = { stream, ctx, src, proc, chunks, sampleRate: ctx.sampleRate || 48000 };
         btn?.classList.add("recording");
-        if (btn) btn.title = "Listening locally — click again to stop & transcribe";
-        toast("🎙️ Listening locally… click the mic again when done speaking.", "ok");
+        if (btn) btn.title = "Listening locally â€” click again to stop & transcribe";
+        toast("ðŸŽ™ï¸ Listening locallyâ€¦ click the mic again when done speaking.", "ok");
       } catch (err) {
         toast(`Microphone permission denied or unavailable: ${err.message || err}`, "err");
       }
@@ -2377,7 +2377,7 @@
 
     // 3. In QtWebEngine when local Whisper isn't installed yet: NEVER call webkitSpeechRecognition (crashes renderer -> black screen!)
     if (isQtWebEngine) {
-      toast("Offline Whisper voice engine isn't installed yet — opening Settings → Local Voice for 1-click install (or use Win+H / Fn Fn right in the chat box).", "info");
+      toast("Offline Whisper voice engine isn't installed yet â€” opening Settings â†’ Local Voice for 1-click install (or use Win+H / Fn Fn right in the chat box).", "info");
       switchTab("settings");
       $("#btn-voice-oneclick-setup")?.scrollIntoView({ behavior: "smooth", block: "center" });
       return;
@@ -2534,7 +2534,7 @@
                   ${isAct ? `<span class="mini-pill pill-ok">Active Brain</span>` : ""}
                   ${isEmbed ? `<span class="mini-pill pill-accent">Embeddings</span>` : ""}
                 </div>
-                <div class="list-row-sub">${esc(m.size_gb ?? "")} GB · Local GGUF</div>
+                <div class="list-row-sub">${esc(m.size_gb ?? "")} GB Â· Local GGUF</div>
               </div>
               <div class="list-row-actions">
                 ${(!isAct && !isEmbed) ? `<button type="button" class="btn btn-primary btn-xs btn-activate-model" data-filename="${esc(m.filename)}">Use Model</button>` : ""}
@@ -2557,14 +2557,14 @@
             <div class="pack-card-top">
               <div>
                 <div class="pack-name">${esc(m.name)}</div>
-                <div class="muted-xs mt-6"><span class="mini-pill pill-accent">${esc(m.tier || "Compact")}</span> · ${esc(m.size_gb || "?")} GB</div>
+                <div class="muted-xs mt-6"><span class="mini-pill pill-accent">${esc(m.tier || "Compact")}</span> Â· ${esc(m.size_gb || "?")} GB</div>
               </div>
             </div>
             <div class="pack-desc">${esc(m.description || "")}</div>
             <div class="pack-card-foot">
               <span class="muted-xs">Min ${esc(m.min_ram_gb || 8)} GB RAM</span>
               ${installed
-                ? (isAct ? `<span class="mini-pill pill-ok">✓ Active</span>` : `<button type="button" class="btn btn-secondary btn-xs btn-activate-model" data-filename="${esc(m.filename)}">Switch to This</button>`)
+                ? (isAct ? `<span class="mini-pill pill-ok">âœ“ Active</span>` : `<button type="button" class="btn btn-secondary btn-xs btn-activate-model" data-filename="${esc(m.filename)}">Switch to This</button>`)
                 : `<button type="button" class="btn btn-primary btn-xs btn-download-model" data-model-id="${esc(m.id)}">Download</button>`}
             </div>
           </div>
@@ -2644,7 +2644,7 @@
             <div class="list-row">
               <div class="list-row-body">
                 <div class="list-row-title">${esc(c.name)}</div>
-                <div class="list-row-sub">${esc(c.prompt)} · Expect: ${esc((c.expected_keywords || []).join(", "))}</div>
+                <div class="list-row-sub">${esc(c.prompt)} Â· Expect: ${esc((c.expected_keywords || []).join(", "))}</div>
               </div>
               <button type="button" class="btn btn-ghost btn-xs btn-del-eval" data-case-id="${c.id}">Delete</button>
             </div>
@@ -2821,7 +2821,7 @@
         ? rows.slice(0, 20).map((e) => `
             <div class="list-row">
               <div class="list-row-body">
-                <div class="list-row-title">${esc(e.stage || "guardrail")} — ${esc(e.action || "checked")}</div>
+                <div class="list-row-title">${esc(e.stage || "guardrail")} â€” ${esc(e.action || "checked")}</div>
                 <div class="list-row-sub">${esc((e.reasons || []).join("; ") || e.detail || "")}</div>
               </div>
             </div>
@@ -2896,7 +2896,7 @@
       return `
         <div class="step-row ${s.done ? "done" : "active"}">
           ${s.done
-            ? `<span class="step-check">✓</span>`
+            ? `<span class="step-check">âœ“</span>`
             : `<span class="thinking-dots"><span></span><span></span><span></span></span>`}
           <span class="step-label">${esc(s.label)}</span>
           <span class="step-timer">${sec.toFixed(1)}s</span>
@@ -2921,7 +2921,7 @@
         const s = Number.isFinite(n) ? (Math.abs(n) >= 1000 ? n.toLocaleString(undefined, { maximumFractionDigits: 1 }) : n.toLocaleString(undefined, { maximumFractionDigits: 2 })) : String(v);
         if (!unit) return s;
         if (unit === "$") return `$${s}`;
-        if (unit === "%" || unit === "°F" || unit === "°C") return `${s}${unit}`;
+        if (unit === "%" || unit === "Â°F" || unit === "Â°C") return `${s}${unit}`;
         return `${s} ${unit}`;
       };
       const datasets = (spec.series || []).map((ser, idx) => {
@@ -3018,7 +3018,7 @@
     const meta = msg.meta || {};
     const statusLabel = msg._statusLabel || (inThink ? "Thinking deeply..." : "Pondering your question...");
     const elapsedSec = msg._startedAt ? Math.max(0, (Date.now() - msg._startedAt) / 1000) : null;
-    const thinkDurStr = msg._thinkElapsed ? ` · ${msg._thinkElapsed.toFixed(1)}s` : "";
+    const thinkDurStr = msg._thinkElapsed ? ` Â· ${msg._thinkElapsed.toFixed(1)}s` : "";
     const sandboxVerified = think.includes("Offline Math Sandbox verified");
     const citations = meta.citations || [];
     const webSources = meta.web_sources || [];
@@ -3029,7 +3029,7 @@
     const thinkHtml = (think && !isWorking)
       ? `<details class="think-box">
            <summary>
-             <span>${sandboxVerified ? "✓ Verified by Offline Math Sandbox" : `Thought Process${thinkDurStr}`}</span>
+             <span>${sandboxVerified ? "âœ“ Verified by Offline Math Sandbox" : `Thought Process${thinkDurStr}`}</span>
              ${sandboxVerified ? `<span class="mini-pill pill-ok">Exact Python</span>` : ""}
            </summary>
            <div class="think-body">${esc(think)}</div>
@@ -3050,10 +3050,10 @@
     let sourcesHtml = "";
     if (totalSources > 0) {
       const items = [
-        ...citations.map((c) => `<div class="source-chip"><strong>${esc(c.title || c.source || "Knowledge")}</strong> — ${esc((c.snippet || c.content || "").slice(0, 150))}</div>`),
-        ...webSources.map((w) => `<div class="source-chip"><strong>Web: ${esc(w.title || w.url)}</strong> — ${esc((w.snippet || "").slice(0, 140))}</div>`),
-        ...peerInsights.map((p) => `<div class="source-chip"><strong>Other AI (${esc(p.name || p.source)})</strong> — ${esc((p.content || "").slice(0, 180))}</div>`),
-        ...memoriesUsed.map((m) => `<div class="source-chip"><strong>Memory</strong> — ${esc(m.content || m)}</div>`),
+        ...citations.map((c) => `<div class="source-chip"><strong>${esc(c.title || c.source || "Knowledge")}</strong> â€” ${esc((c.snippet || c.content || "").slice(0, 150))}</div>`),
+        ...webSources.map((w) => `<div class="source-chip"><strong>Web: ${esc(w.title || w.url)}</strong> â€” ${esc((w.snippet || "").slice(0, 140))}</div>`),
+        ...peerInsights.map((p) => `<div class="source-chip"><strong>Other AI (${esc(p.name || p.source)})</strong> â€” ${esc((p.content || "").slice(0, 180))}</div>`),
+        ...memoriesUsed.map((m) => `<div class="source-chip"><strong>Memory</strong> â€” ${esc(m.content || m)}</div>`),
       ].join("");
       sourcesHtml = `<details class="sources-drawer"><summary>Sources &amp; Knowledge Used (${totalSources})</summary><div class="sources-list">${items}</div></details>`;
     }
@@ -3066,13 +3066,13 @@
     const skillCardHtml = (!isWorking && skillSug && skillSug.topic)
       ? `<div class="skill-pack-card">
            <div>
-             <strong>✨ Build a permanent Knowledge Pack for "${esc(skillSug.pack_name || skillSug.topic)}"?</strong>
+             <strong>âœ¨ Build a permanent Knowledge Pack for "${esc(skillSug.pack_name || skillSug.topic)}"?</strong>
              <div class="muted-xs">jelSI can automatically research this topic, compile a signed offline <code>.kpkg</code>, learn it, and self-test mastery.</div>
            </div>
            <div class="skill-pack-card-actions">
              <button type="button" class="btn btn-primary btn-xs btn-chat-autobuild" data-topic="${esc(skillSug.topic)}" data-depth="standard">Build Quick Pack (4 Ch)</button>
              <button type="button" class="btn btn-secondary btn-xs btn-chat-autobuild" data-topic="${esc(skillSug.topic)}" data-depth="deep">Build Deep Expert (7 Ch)</button>
-             <button type="button" class="btn btn-ghost btn-xs btn-chat-autobuild-open" data-topic="${esc(skillSug.topic)}">Customize in Knowledge Hub →</button>
+             <button type="button" class="btn btn-ghost btn-xs btn-chat-autobuild-open" data-topic="${esc(skillSug.topic)}">Customize in Knowledge Hub â†’</button>
            </div>
          </div>`
       : "";
@@ -3106,12 +3106,12 @@
       ].filter(Boolean).join("\n\n");
       docCardHtml = `<div class="doc-suggest-card">
            <div>
-             <strong>📊 Export as ${esc(docSug.label || docSug.format.toUpperCase())}?</strong>
+             <strong>ðŸ“Š Export as ${esc(docSug.label || docSug.format.toUpperCase())}?</strong>
              <div class="muted-xs">jelSI can compile a finalized, verified offline file with charts &amp; workflow diagrams right now.</div>
            </div>
            <div class="skill-pack-card-actions">
-             <button type="button" class="btn btn-primary btn-xs btn-chat-studio-preview" data-fmt="${esc(docSug.format)}" data-topic="${esc(cleanTopic)}" data-instr="${esc(combinedInstr)}">👁️ Generate &amp; Preview</button>
-             <button type="button" class="btn btn-ghost btn-xs btn-chat-studio-open" data-fmt="${esc(docSug.format)}" data-topic="${esc(cleanTopic)}" data-instr="${esc(combinedInstr)}">Customize in Studio →</button>
+             <button type="button" class="btn btn-primary btn-xs btn-chat-studio-preview" data-fmt="${esc(docSug.format)}" data-topic="${esc(cleanTopic)}" data-instr="${esc(combinedInstr)}">ðŸ‘ï¸ Generate &amp; Preview</button>
+             <button type="button" class="btn btn-ghost btn-xs btn-chat-studio-open" data-fmt="${esc(docSug.format)}" data-topic="${esc(cleanTopic)}" data-instr="${esc(combinedInstr)}">Customize in Studio â†’</button>
            </div>
          </div>`;
     }
@@ -3121,14 +3121,14 @@
       ? `<div class="collab-summary-card">
            <div class="row-between">
              <div>
-               <strong>🌐 jelMesh Collaborative Run · 👑 Leader: ${esc(cj.leader_name || "Leader")}</strong>
+               <strong>ðŸŒ jelMesh Collaborative Run Â· ðŸ‘‘ Leader: ${esc(cj.leader_name || "Leader")}</strong>
                ${cj.election?.tie_broken_randomly ? `<span class="mini-pill pill-warn" style="margin-left:6px;">2.5% Tie-Break</span>` : ""}
                <span class="mini-pill pill-ok" style="margin-left:6px;">${cj.verification?.verified_tasks ?? 0}/${cj.verification?.total_tasks ?? (cj.tasks || []).length} Verified</span>
              </div>
              <button type="button" class="btn btn-secondary btn-xs btn-view-collab-job" data-job-id="${esc(cj.job_id)}">Inspect Tasks &amp; Election</button>
            </div>
            <div class="mt-6">
-             ${(cj.tasks || []).map((t) => `<span class="collab-task-chip">${t.verified ? "✓" : "•"} ${esc(t.task_id)}: ${esc(t.assigned_node_name || "")}</span>`).join("")}
+             ${(cj.tasks || []).map((t) => `<span class="collab-task-chip">${t.verified ? "âœ“" : "â€¢"} ${esc(t.task_id)}: ${esc(t.assigned_node_name || "")}</span>`).join("")}
            </div>
          </div>`
       : "";
@@ -3138,7 +3138,7 @@
     if (!isWorking && gd && gd.filename) {
       const fmtUpper = String(gd.format || "DOC").toUpperCase();
       const sizeKb = gd.size_bytes ? `${(gd.size_bytes / 1024).toFixed(1)} KB` : "";
-      const metaLine = [gd.summary, sizeKb, "Saved in data/exports/"].filter(Boolean).join(" · ");
+      const metaLine = [gd.summary, sizeKb, "Saved in data/exports/"].filter(Boolean).join(" Â· ");
       const isSvg = Boolean(gd.preview_svg && (gd.format === "chart" || gd.format === "diagram"));
       const useInteractiveChart = Boolean(
         gd.format === "chart"
@@ -3155,7 +3155,7 @@
             <span class="muted-xs">${esc(metaLine)}</span>
           </div>
           <div class="inline-doc-actions">
-            <button type="button" class="btn btn-primary btn-xs btn-view-export" data-filename="${esc(gd.filename)}">🔍 Expand &amp; Revise</button>
+            <button type="button" class="btn btn-primary btn-xs btn-view-export" data-filename="${esc(gd.filename)}">ðŸ” Expand &amp; Revise</button>
             <button type="button" class="btn btn-ghost btn-xs btn-open-native-export" data-filename="${esc(gd.filename)}">Open App</button>
             <a class="btn btn-secondary btn-xs" href="${esc(gd.download_url || `/api/exports/${gd.filename}`)}" download="${esc(gd.filename)}">Download ${esc(fmtUpper)}</a>
             ${gd.png_download_url ? `<a class="btn btn-secondary btn-xs" href="${esc(gd.png_download_url)}" download>PNG</a>` : ""}
@@ -3184,12 +3184,12 @@
       if (sMeta.tables) sStats.push(`${sMeta.tables} tables`);
       if (sMeta.charts) sStats.push(`${sMeta.charts} charts`);
       if (sMeta.diagrams) sStats.push(`${sMeta.diagrams} diagrams`);
-      if (sMeta.visual_qa_passed === true) sStats.push("Visual QA ✓");
+      if (sMeta.visual_qa_passed === true) sStats.push("Visual QA âœ“");
       if (sd.size_kb) sStats.push(`${sd.size_kb} KB`);
       studioCardHtml = `<div class="doc-suggest-card">
            <div>
-             <strong>📄 Verified Deliverable: ${esc(sd.filename)}</strong>
-             <div class="muted-xs">${esc(sStats.join(" · "))} · Saved locally in <code>data/exports/</code></div>
+             <strong>ðŸ“„ Verified Deliverable: ${esc(sd.filename)}</strong>
+             <div class="muted-xs">${esc(sStats.join(" Â· "))} Â· Saved locally in <code>data/exports/</code></div>
            </div>
            <div class="skill-pack-card-actions">
              <button type="button" class="btn btn-primary btn-xs btn-view-export" data-filename="${esc(sd.filename)}">View</button>
@@ -3207,7 +3207,7 @@
           <img src="/static/favicon.svg" alt="jelSI" class="msg-avatar" />
           <span class="msg-author">${esc(name)}</span>
           ${isWorking ? `<span class="mini-pill pill-accent">Working</span>` : ""}
-          ${meta.model ? `<span class="muted-xs">· ${esc(String(meta.model).replace(/\.gguf$/i, ""))}</span>` : ""}
+          ${meta.model ? `<span class="muted-xs">Â· ${esc(String(meta.model).replace(/\.gguf$/i, ""))}</span>` : ""}
         </div>
         ${thinkHtml}
         <div class="msg-content">${bodyHtml}</div>
@@ -3222,11 +3222,11 @@
       <div class="msg-actions">
         <button type="button" class="msg-act-btn btn-copy-msg" data-copy-text="${esc(answer || msg.content)}">Copy</button>
         ${promptForFeedback ? `<button type="button" class="msg-act-btn btn-copy-msg" data-copy-text="${esc(promptForFeedback)}">Copy Prompt</button>` : ""}
-        <button type="button" class="msg-act-btn btn-speak-msg" data-speak-text="${esc((answer || msg.content).slice(0, 3500))}" title="Read aloud offline (native Web Speech TTS)">🔊 Speak</button>
-        ${/```(?:html|svg|mermaid)\b|<svg[\s>]|<!doctype\s+html/i.test(answer || msg.content) ? `<button type="button" class="msg-act-btn btn-preview-artifact" data-raw-content="${esc(answer || msg.content)}" title="Open live side preview pane">👁 Preview</button>` : ""}
-        <button type="button" class="msg-act-btn btn-fb-up" data-prompt="${esc(promptForFeedback)}" data-resp="${esc(answer || msg.content)}" title="Helpful — teaches jelSI to keep doing this">👍 Good</button>
-        <button type="button" class="msg-act-btn btn-fb-down" data-prompt="${esc(promptForFeedback)}" data-resp="${esc(answer || msg.content)}" title="Teach jelSI a better answer">👎 Improve</button>
-        <button type="button" class="msg-act-btn btn-save-to-pack ${usedWebNoLocal ? "btn-save-web-highlight" : ""}" data-prompt="${esc(promptForFeedback)}" data-resp="${esc(answer || msg.content)}" data-web-urls="${esc(webSourceUrls)}" title="Save this answer permanently into an existing or new offline .kpkg Knowledge Pack">${usedWebNoLocal ? "✨ Save Web Answer to Pack" : "📦 Save to Pack"}</button>
+        <button type="button" class="msg-act-btn btn-speak-msg" data-speak-text="${esc((answer || msg.content).slice(0, 3500))}" title="Read aloud offline (native Web Speech TTS)">ðŸ”Š Speak</button>
+        ${/```(?:html|svg|mermaid)\b|<svg[\s>]|<!doctype\s+html/i.test(answer || msg.content) ? `<button type="button" class="msg-act-btn btn-preview-artifact" data-raw-content="${esc(answer || msg.content)}" title="Open live side preview pane">ðŸ‘ Preview</button>` : ""}
+        <button type="button" class="msg-act-btn btn-fb-up" data-prompt="${esc(promptForFeedback)}" data-resp="${esc(answer || msg.content)}" title="Helpful â€” teaches jelSI to keep doing this">ðŸ‘ Good</button>
+        <button type="button" class="msg-act-btn btn-fb-down" data-prompt="${esc(promptForFeedback)}" data-resp="${esc(answer || msg.content)}" title="Teach jelSI a better answer">ðŸ‘Ž Improve</button>
+        <button type="button" class="msg-act-btn btn-save-to-pack ${usedWebNoLocal ? "btn-save-web-highlight" : ""}" data-prompt="${esc(promptForFeedback)}" data-resp="${esc(answer || msg.content)}" data-web-urls="${esc(webSourceUrls)}" title="Save this answer permanently into an existing or new offline .kpkg Knowledge Pack">${usedWebNoLocal ? "âœ¨ Save Web Answer to Pack" : "ðŸ“¦ Save to Pack"}</button>
       </div>`}
     `;
     if (!isWorking && gd && gd.chart_spec) {
@@ -3251,7 +3251,7 @@
       const greetEl = $("#welcome-greeting", hero);
       if (greetEl) {
         const hr = new Date().getHours();
-        greetEl.textContent = hr < 12 ? "Good morning — what shall we explore?" : (hr < 18 ? "What can I help you build today?" : "Good evening — what are we working on?");
+        greetEl.textContent = hr < 12 ? "Good morning â€” what shall we explore?" : (hr < 18 ? "What can I help you build today?" : "Good evening â€” what are we working on?");
       }
       updateKpkgBadges();
       bindHeroActions();
@@ -3281,7 +3281,7 @@
     const list = state.conversations.filter((c) => !q || (c.title || "").toLowerCase().includes(q));
     if ($("#conv-count")) $("#conv-count").textContent = String(state.conversations.length);
     if (!list.length) {
-      host.innerHTML = `<div class="muted-xs" style="padding:10px 8px;">${q ? "No matching chats" : "No chats yet — say hi!"}</div>`;
+      host.innerHTML = `<div class="muted-xs" style="padding:10px 8px;">${q ? "No matching chats" : "No chats yet â€” say hi!"}</div>`;
       return;
     }
 
@@ -3303,7 +3303,7 @@
       html += items.map((c) => `
         <div class="conv-item ${c.id === state.activeConvId ? "active" : ""}" data-conv-id="${c.id}">
           <span class="conv-item-title">${esc(c.title || "New Chat")}</span>
-          <button type="button" class="conv-del-btn" data-del-conv="${c.id}" title="Delete chat">✕</button>
+          <button type="button" class="conv-del-btn" data-del-conv="${c.id}" title="Delete chat">âœ•</button>
         </div>
       `).join("");
     }
@@ -3330,7 +3330,7 @@
     const lbl = $("#chat-attach-label");
     const btn = $("#btn-chat-attach");
     const list = state.attachments || [];
-    if (lbl) lbl.textContent = list.length ? `Files · ${list.length}` : "Add File";
+    if (lbl) lbl.textContent = list.length ? `Files Â· ${list.length}` : "Add File";
     if (btn) btn.classList.toggle("active", list.length > 0);
     if (!bar) return;
     if (!list.length) {
@@ -3342,13 +3342,13 @@
     bar.innerHTML = list.map((a) => {
       const thumb = (a.is_image && a.preview_url)
         ? `<img class="attach-thumb" src="${esc(a.preview_url)}" alt="${esc(a.filename)}" title="Click to view full image" onclick="window.open('${esc(a.preview_url)}', '_blank')" />`
-        : `<span>📄</span>`;
+        : `<span>ðŸ“„</span>`;
       return `
       <span class="chat-attach-chip" title="Attached to this conversation only (${esc(a.char_count || 0)} chars extracted)">
         ${thumb}
         <span class="attach-name">${esc(a.filename)}</span>
         <span class="attach-size">${esc(formatBytesShort(a.size_bytes || a.char_count))}</span>
-        <button type="button" class="btn-remove-attach" data-attach-id="${a.id}" title="Remove from this chat">✕</button>
+        <button type="button" class="btn-remove-attach" data-attach-id="${a.id}" title="Remove from this chat">âœ•</button>
       </span>
     `;
     }).join("");
@@ -3725,7 +3725,7 @@
       const topic = (p.trigger_keywords || [])[0] || p.name || p.filename;
       return {
         label: `Ask Pack: ${p.name || p.filename}`,
-        sub: "Active Knowledge Pack · Ready in Chat",
+        sub: "Active Knowledge Pack Â· Ready in Chat",
         run: () => {
           switchTab("chat");
           const inp = $("#chat-input");
@@ -4023,7 +4023,7 @@
 
       if (sel) {
         const opts = suggestions.map((s, i) =>
-          `<option value="${esc(s.filename)}">${esc(s.name)} ${i === 0 && s.score >= 0.25 ? "★ Best Match" : ""} (${Math.round((s.score || 0) * 100)}% match)</option>`
+          `<option value="${esc(s.filename)}">${esc(s.name)} ${i === 0 && s.score >= 0.25 ? "â˜… Best Match" : ""} (${Math.round((s.score || 0) * 100)}% match)</option>`
         );
         opts.push(`<option value="__NEW__">+ Create a New Knowledge Pack...</option>`);
         sel.innerHTML = opts.join("");
@@ -4031,7 +4031,7 @@
         if (bestIsWeak) {
           sel.value = "__NEW__";
           newWrap?.classList.remove("hidden");
-          if (hint) hint.textContent = "(No close existing pack — creating a new one)";
+          if (hint) hint.textContent = "(No close existing pack â€” creating a new one)";
         } else {
           sel.value = suggestions[0].filename;
           newWrap?.classList.add("hidden");
@@ -4135,7 +4135,7 @@
                 if (progBar) progBar.style.width = `${data.pct || 0}%`;
               } else if (curEv === "node_drop") {
               if (data.job_id) state._activeMeshJobId = data.job_id;
-              if (txt) txt.textContent = data.message || "Node disconnected mid-project — waiting for your choice...";
+              if (txt) txt.textContent = data.message || "Node disconnected mid-project â€” waiting for your choice...";
               openNodeDropModal(data.job_id || state._activeMeshJobId, data.node_drop || data);
             } else if (curEv === "paused") {
               state._pausedMeshJobId = data.job_id || state._activeMeshJobId;
@@ -4145,10 +4145,10 @@
               const ptxt = $("#mesh-paused-text");
               if (ptxt) ptxt.textContent = data.verification?.paused_reason || "Paused until disconnected node(s) come back online.";
               banner?.classList.remove("hidden");
-              toast("Mesh project paused — you can resume when node(s) reconnect or continue with a lower model.", "ok");
+              toast("Mesh project paused â€” you can resume when node(s) reconnect or continue with a lower model.", "ok");
               await probeAndSyncCluster(false);
             } else if (curEv === "done") {
-                if (progTxt) progTxt.textContent = `✓ Built "${data.name}" (${data.chapter_count} chapters · ${data.mastery_passed}/${data.mastery_total} mastery checks passed!)`;
+                if (progTxt) progTxt.textContent = `âœ“ Built "${data.name}" (${data.chapter_count} chapters Â· ${data.mastery_passed}/${data.mastery_total} mastery checks passed!)`;
                 if (progPct) progPct.textContent = "100%";
                 if (progBar) progBar.style.width = "100%";
                 $("#autobuild-plan-preview")?.classList.add("hidden");
@@ -4186,7 +4186,7 @@
             </div>
             <div class="muted-xs mt-6">${esc(plan.description || "")}</div>
             <ol style="margin:8px 0 0 18px; display:flex; flex-direction:column; gap:4px;">
-              ${(plan.chapters || []).map((c) => `<li><strong>${esc(c.title)}</strong> — <span class="muted-xs">${esc(c.focus || "")}</span></li>`).join("")}
+              ${(plan.chapters || []).map((c) => `<li><strong>${esc(c.title)}</strong> â€” <span class="muted-xs">${esc(c.focus || "")}</span></li>`).join("")}
             </ol>
           `;
           $("#btn-autobuild-confirm-plan")?.addEventListener("click", () => runAutonomousKpkgBuild(state._plannedChapters));
@@ -4226,9 +4226,9 @@
         const data = await api(`/api/kpkg/${encodeURIComponent(fname)}/chapters`);
         state._inspectKpkgFilename = fname;
         $("#inspect-kpkg-title").textContent = data.name || fname;
-        const rigorTxt = typeof data.avg_rigor_score === "number" ? ` · Technical Rigor: ${data.avg_rigor_score}/100` : "";
-        const qaTxt = typeof data.qa_count === "number" ? ` · ${data.qa_count} Worked Q&A` : "";
-        $("#inspect-kpkg-meta").textContent = `${(data.chapters || []).length} modules · ${data.chunk_count || 0} searchable chunks${rigorTxt}${qaTxt} · Domain: ${data.domain || "general"}`;
+        const rigorTxt = typeof data.avg_rigor_score === "number" ? ` Â· Technical Rigor: ${data.avg_rigor_score}/100` : "";
+        const qaTxt = typeof data.qa_count === "number" ? ` Â· ${data.qa_count} Worked Q&A` : "";
+        $("#inspect-kpkg-meta").textContent = `${(data.chapters || []).length} modules Â· ${data.chunk_count || 0} searchable chunks${rigorTxt}${qaTxt} Â· Domain: ${data.domain || "general"}`;
         const expLink = $("#btn-inspect-kpkg-export");
         if (expLink) {
           expLink.href = `/api/kpkg/${encodeURIComponent(fname)}/download`;
@@ -4271,7 +4271,7 @@
       const dBtn = $("#btn-inspect-kpkg-deepen");
 
       const isDeepen = kind === "deepen";
-      const label = isDeepen ? `⚡ Deepening "${fname}" (Mastery Tier)` : `🔍 Auditing & Refining "${fname}"`;
+      const label = isDeepen ? `âš¡ Deepening "${fname}" (Mastery Tier)` : `ðŸ” Auditing & Refining "${fname}"`;
       const startedAt = Date.now();
       const fmtElapsed = () => {
         const s = Math.floor((Date.now() - startedAt) / 1000);
@@ -4283,7 +4283,7 @@
         if (opPct) opPct.textContent = `${p}%`;
         if (opTxt && msg) opTxt.textContent = msg;
         if (mBar) mBar.style.width = `${p}%`;
-        if (mTxt && msg) mTxt.textContent = `${p}% · ${msg}`;
+        if (mTxt && msg) mTxt.textContent = `${p}% Â· ${msg}`;
       };
 
       opWrap?.classList.remove("hidden");
@@ -4324,14 +4324,14 @@
                 setProgress(data.pct || 0, data.message || "Working...");
               } else if (curEv === "done") {
                 if (isDeepen) {
-                  const msg = `✓ Deepened "${data.name}" to ${data.chapter_count} modules (+${(data.added_titles || []).length} Mastery · Rigor ${data.avg_rigor_score}/100 · ${data.qa_count} Q&A) in ${fmtElapsed()}!`;
+                  const msg = `âœ“ Deepened "${data.name}" to ${data.chapter_count} modules (+${(data.added_titles || []).length} Mastery Â· Rigor ${data.avg_rigor_score}/100 Â· ${data.qa_count} Q&A) in ${fmtElapsed()}!`;
                   setProgress(100, msg);
                   toast(msg, "ok");
                 } else {
                   const warnTxt = (data.warnings || []).length ? ` (${data.warnings.length} warning(s))` : "";
-                  const msg = `✓ Refined "${data.name}": Rigor ${data.rigor_before}→${data.rigor_after}/100 · Q&A ${data.qa_before}→${data.qa_after} · Exam ${data.exam_passed}/${data.exam_total} · Gaps Patched: ${data.gaps_patched}${warnTxt} (${fmtElapsed()})`;
+                  const msg = `âœ“ Refined "${data.name}": Rigor ${data.rigor_before}â†’${data.rigor_after}/100 Â· Q&A ${data.qa_before}â†’${data.qa_after} Â· Exam ${data.exam_passed}/${data.exam_total} Â· Gaps Patched: ${data.gaps_patched}${warnTxt} (${fmtElapsed()})`;
                   setProgress(100, msg);
-                  toast(`Refined "${data.name}": Rigor ${data.rigor_before}→${data.rigor_after}/100 · ${data.qa_after} Q&A!`, "ok");
+                  toast(`Refined "${data.name}": Rigor ${data.rigor_before}â†’${data.rigor_after}/100 Â· ${data.qa_after} Q&A!`, "ok");
                 }
                 await loadKpkgs();
                 if (state._inspectKpkgFilename === fname && !$("#inspect-kpkg-modal")?.classList.contains("hidden")) {
@@ -4537,7 +4537,7 @@
         const hits = res.hits || [];
         host.classList.remove("hidden");
         host.innerHTML = hits.length
-          ? hits.map((h) => `<div class="source-chip"><strong>${esc(h.title || "Doc")}</strong> (${Number(h.score || 0).toFixed(2)}) — ${esc((h.content || "").slice(0, 180))}</div>`).join("")
+          ? hits.map((h) => `<div class="source-chip"><strong>${esc(h.title || "Doc")}</strong> (${Number(h.score || 0).toFixed(2)}) â€” ${esc((h.content || "").slice(0, 180))}</div>`).join("")
           : `<div class="muted-xs">No matching chunks found.</div>`;
       } catch (e) { toast(e.message, "err"); }
     });
@@ -4617,7 +4617,7 @@
         $("#conn-model").value = p.model;
         $("#conn-key").value = p.key;
         (btn.dataset.aiPreset === "ollama" || btn.dataset.aiPreset === "lmstudio" ? $("#conn-model") : $("#conn-key")).focus();
-        toast(`Pre-filled ${p.name} — verify model or key and click Connect AI`, "ok");
+        toast(`Pre-filled ${p.name} â€” verify model or key and click Connect AI`, "ok");
       });
     });
 
@@ -4700,7 +4700,7 @@
             body: { share_kpkgs: kpkgChk.checked },
           });
           const lbl = kpkgChk.closest("label")?.querySelector("span");
-          if (lbl) lbl.textContent = kpkgChk.checked ? "👁️ Show my .kpkgs" : "🙈 Hide my .kpkgs";
+          if (lbl) lbl.textContent = kpkgChk.checked ? "ðŸ‘ï¸ Show my .kpkgs" : "ðŸ™ˆ Hide my .kpkgs";
           toast(kpkgChk.checked ? "Your shareable .kpkg packs are now visible to this peer." : "Your .kpkg packs are now hidden from this peer.", "ok");
         } catch (err) { toast(err.message, "err"); }
         return;
@@ -4737,22 +4737,22 @@
           return;
         }
         drawer.classList.remove("hidden");
-        drawer.innerHTML = `<div class="muted" style="font-size:12px;">⏳ Loading Knowledge Packs shared by ${esc(pname)}...</div>`;
+        drawer.innerHTML = `<div class="muted" style="font-size:12px;">â³ Loading Knowledge Packs shared by ${esc(pname)}...</div>`;
         try {
           const data = await api(`/api/cluster/peers/${encodeURIComponent(pid)}/kpkgs`);
           drawer.dataset.loaded = "1";
           if (!data.visible) {
-            drawer.innerHTML = `<div class="muted" style="font-size:12px;">🙈 ${esc(data.message || "This peer has hidden their Knowledge Packs for your connection.")}</div>`;
+            drawer.innerHTML = `<div class="muted" style="font-size:12px;">ðŸ™ˆ ${esc(data.message || "This peer has hidden their Knowledge Packs for your connection.")}</div>`;
             return;
           }
           const pkgs = data.packages || [];
           if (!pkgs.length) {
-            drawer.innerHTML = `<div class="muted" style="font-size:12px;">📦 ${esc(pname)} has no shareable Knowledge Packs installed right now.</div>`;
+            drawer.innerHTML = `<div class="muted" style="font-size:12px;">ðŸ“¦ ${esc(pname)} has no shareable Knowledge Packs installed right now.</div>`;
             return;
           }
           drawer.innerHTML = `
             <div class="peer-kpkg-header">
-              <span>📦 Knowledge Packs on <strong>${esc(pname)}</strong> (${pkgs.length})</span>
+              <span>ðŸ“¦ Knowledge Packs on <strong>${esc(pname)}</strong> (${pkgs.length})</span>
               <button type="button" class="btn btn-ghost btn-xs btn-peer-kpkgs-close">Close</button>
             </div>
             <div class="peer-kpkg-grid">
@@ -4762,14 +4762,14 @@
                     <div class="peer-kpkg-name">
                       <strong>${esc(pk.name || pk.package_id)}</strong>
                       <span class="mini-pill pill-muted">${esc(pk.domain || "general")}</span>
-                      <span class="muted" style="font-size:11px;">${Math.round(pk.size_kb || 0)} KB · ${pk.chunk_count || 0} chunks</span>
+                      <span class="muted" style="font-size:11px;">${Math.round(pk.size_kb || 0)} KB Â· ${pk.chunk_count || 0} chunks</span>
                     </div>
                     ${pk.description ? `<div class="muted" style="font-size:11.5px;margin-top:2px;">${esc(pk.description)}</div>` : ""}
                   </div>
                   <div>
                     ${pk.already_installed
-                      ? `<button type="button" class="btn btn-ghost btn-xs btn-peer-kpkg-dl" data-peer-id="${esc(pid)}" data-pkg-id="${esc(pk.package_id)}" title="Re-download &amp; update local copy">✓ Installed</button>`
-                      : `<button type="button" class="btn btn-primary btn-xs btn-peer-kpkg-dl" data-peer-id="${esc(pid)}" data-pkg-id="${esc(pk.package_id)}">⬇️ Download</button>`
+                      ? `<button type="button" class="btn btn-ghost btn-xs btn-peer-kpkg-dl" data-peer-id="${esc(pid)}" data-pkg-id="${esc(pk.package_id)}" title="Re-download &amp; update local copy">âœ“ Installed</button>`
+                      : `<button type="button" class="btn btn-primary btn-xs btn-peer-kpkg-dl" data-peer-id="${esc(pid)}" data-pkg-id="${esc(pk.package_id)}">â¬‡ï¸ Download</button>`
                     }
                   </div>
                 </div>
@@ -4777,7 +4777,7 @@
             </div>
           `;
         } catch (err) {
-          drawer.innerHTML = `<div class="muted" style="font-size:12px;color:var(--danger,#ef4444);">⚠️ ${esc(err.message || "Could not load peer Knowledge Packs")}</div>`;
+          drawer.innerHTML = `<div class="muted" style="font-size:12px;color:var(--danger,#ef4444);">âš ï¸ ${esc(err.message || "Could not load peer Knowledge Packs")}</div>`;
         }
         return;
       }
@@ -4792,13 +4792,13 @@
         const pkgId = dlBtn.dataset.pkgId;
         const origTxt = dlBtn.textContent;
         dlBtn.disabled = true;
-        dlBtn.textContent = "⏳ Verifying...";
+        dlBtn.textContent = "â³ Verifying...";
         try {
           const r = await api(`/api/cluster/peers/${encodeURIComponent(pid)}/kpkgs/download`, {
             method: "POST",
             body: { package_id: pkgId },
           });
-          dlBtn.textContent = "✓ Installed";
+          dlBtn.textContent = "âœ“ Installed";
           dlBtn.classList.remove("btn-primary");
           dlBtn.classList.add("btn-ghost");
           toast(`Downloaded, verified & mounted "${r.installed?.name || pkgId}"!`, "ok");
@@ -4819,7 +4819,7 @@
         if (val === null) return;
         try {
           await api(`/api/cluster/peers/${encodeURIComponent(pid)}`, { method: "PATCH", body: { nickname: val.trim() } });
-          toast(val.trim() ? `Nickname set to "${val.trim()}"` : `Cleared nickname — showing "${shared}"`, "ok");
+          toast(val.trim() ? `Nickname set to "${val.trim()}"` : `Cleared nickname â€” showing "${shared}"`, "ok");
           await loadCluster();
         } catch (err) { toast(err.message, "err"); }
         return;
@@ -4988,7 +4988,7 @@
       try {
         const r = await api("/api/eval/run", { method: "POST", body: {} });
         if ($("#eval-results")) {
-          $("#eval-results").textContent = `Base: ${r.base_avg_pct ?? 0}% → Trained: ${r.trained_avg_pct ?? 0}% (Δ ${r.delta_pct >= 0 ? "+" : ""}${r.delta_pct ?? 0}%)`;
+          $("#eval-results").textContent = `Base: ${r.base_avg_pct ?? 0}% â†’ Trained: ${r.trained_avg_pct ?? 0}% (Î” ${r.delta_pct >= 0 ? "+" : ""}${r.delta_pct ?? 0}%)`;
         }
         toast("Eval suite finished!", "ok");
       } catch (e) { toast(e.message, "err"); }
@@ -5001,9 +5001,9 @@
         const r = await api("/api/eval/quality-gate", { method: "POST", body: { use_llm_judge: true } });
         const box = $("#eval-results");
         if (box) {
-          const baseNote = r.baseline_pct != null ? ` · Baseline: ${r.baseline_pct}% (${r.delta_vs_baseline >= 0 ? "+" : ""}${r.delta_vs_baseline}%)` : "";
-          const rows = (r.results || []).map((c) => `${c.passed ? "✅" : "⚠️"} ${c.name}: ${c.score_pct}%${c.issues?.length ? ` (${c.issues.join("; ")})` : ""}`).join("\n");
-          box.innerHTML = `<strong>${r.passed ? "✅ Quality Gate PASSED" : "⚠️ Quality Gate Flagged"}: ${r.avg_score_pct}% (${r.cases_passed}/${r.cases_total} cases)${esc(baseNote)}</strong><pre class="code-out mt-6">${esc(rows)}</pre>`;
+          const baseNote = r.baseline_pct != null ? ` Â· Baseline: ${r.baseline_pct}% (${r.delta_vs_baseline >= 0 ? "+" : ""}${r.delta_vs_baseline}%)` : "";
+          const rows = (r.results || []).map((c) => `${c.passed ? "âœ…" : "âš ï¸"} ${c.name}: ${c.score_pct}%${c.issues?.length ? ` (${c.issues.join("; ")})` : ""}`).join("\n");
+          box.innerHTML = `<strong>${r.passed ? "âœ… Quality Gate PASSED" : "âš ï¸ Quality Gate Flagged"}: ${r.avg_score_pct}% (${r.cases_passed}/${r.cases_total} cases)${esc(baseNote)}</strong><pre class="code-out mt-6">${esc(rows)}</pre>`;
         }
         toast(r.passed ? `Quality Gate PASSED (${r.avg_score_pct}%)!` : `Quality Gate scored ${r.avg_score_pct}%`, r.passed ? "ok" : "err");
       } catch (e) { toast(e.message, "err"); }
@@ -5064,7 +5064,7 @@
       const greetEl = $("#welcome-greeting");
       if (greetEl) {
         const hr = new Date().getHours();
-        const phrase = hr < 12 ? "Good morning — what shall we explore?" : (hr < 18 ? "What can I help you build today?" : "Good evening — what are we working on?");
+        const phrase = hr < 12 ? "Good morning â€” what shall we explore?" : (hr < 18 ? "What can I help you build today?" : "Good evening â€” what are we working on?");
         greetEl.textContent = phrase;
       }
       // Hide cluttering "0" sidebar badges automatically whenever count is 0
@@ -5107,14 +5107,14 @@
     })();
     $("#btn-download-draft-accel")?.addEventListener("click", async () => {
       const btn = $("#btn-download-draft-accel");
-      if (btn) { btn.disabled = true; btn.textContent = "Downloading (~400 MB)…"; }
+      if (btn) { btn.disabled = true; btn.textContent = "Downloading (~400 MB)â€¦"; }
       try {
         await api("/api/models/download", { method: "POST", body: { model_id: "qwen3-0.6b-q4_k_m" } });
         toast("Started downloading Qwen3-0.6B Draft Accelerator! Check AI Models for progress.", "ok");
       } catch (err) {
         toast(err.message || "Could not start draft model download (enable Online Mode first).", "err");
       } finally {
-        if (btn) { btn.disabled = false; btn.textContent = "⚡ Download Qwen3-0.6B"; }
+        if (btn) { btn.disabled = false; btn.textContent = "âš¡ Download Qwen3-0.6B"; }
       }
     });
 
@@ -5187,7 +5187,7 @@
                 <span class="palette-dot" style="background:${esc(c["--accent"] || "#2dd4bf")}"></span>
                 <span class="palette-dot" style="background:${esc(c["--text-1"] || "#fff")}"></span>
               </div>
-              ${removable ? `<button type="button" class="btn btn-ghost btn-xs btn-del-saved-palette" data-del-pid="${esc(p.id)}" title="Delete preset" style="padding:0 4px;">✕</button>` : ""}
+              ${removable ? `<button type="button" class="btn btn-ghost btn-xs btn-del-saved-palette" data-del-pid="${esc(p.id)}" title="Delete preset" style="padding:0 4px;">âœ•</button>` : ""}
             </div>
             <div class="palette-name">${esc(p.name)}</div>
           </div>
@@ -5293,7 +5293,7 @@
       try {
         await api("/api/config", { method: "POST", body: { app: { developer_mode: enabled } } });
         if (state.config?.app) state.config.app.developer_mode = enabled;
-        toast(enabled ? "Developer Mode ON — Dev Studio unlocked in sidebar" : "Developer Mode OFF — Dev Studio hidden", "ok");
+        toast(enabled ? "Developer Mode ON â€” Dev Studio unlocked in sidebar" : "Developer Mode OFF â€” Dev Studio hidden", "ok");
       } catch (err) {
         toast(err.message || "Could not toggle Developer Mode", "err");
       }
@@ -5356,16 +5356,16 @@
         const rt = diag.runtime || {};
         if ($("#dev-health-summary")) {
           $("#dev-health-summary").innerHTML = `
-            <div><strong>Runtime:</strong> ${rt.is_frozen_exe ? "Packaged <code>jelSI.exe</code>" : "Source Python"} · <strong>Live Web Override:</strong> ${rt.live_web_override ? "Active ✓" : "Off"}</div>
+            <div><strong>Runtime:</strong> ${rt.is_frozen_exe ? "Packaged <code>jelSI.exe</code>" : "Source Python"} Â· <strong>Live Web Override:</strong> ${rt.live_web_override ? "Active âœ“" : "Off"}</div>
             <div class="mt-4"><strong>Source Repo:</strong> <code>${esc(rt.source_root || "Not configured")}</code></div>
-            <div class="mt-4"><strong>Engine:</strong> ${rt.engine_running ? "Running ✓" : "Stopped"} · <code>${esc(rt.active_model || "none")}</code> · ctx ${esc(rt.context_length || "")}</div>
+            <div class="mt-4"><strong>Engine:</strong> ${rt.engine_running ? "Running âœ“" : "Stopped"} Â· <code>${esc(rt.active_model || "none")}</code> Â· ctx ${esc(rt.context_length || "")}</div>
           `;
         }
         const errHost = $("#dev-errors-list");
         const errs = diag.recent_errors || [];
         if (errHost) {
           errHost.innerHTML = errs.length
-            ? errs.map((e) => `<div class="list-row"><div class="list-row-body"><div class="muted-xs">${esc(String(e.timestamp || "").slice(0, 19))} · ${esc(e.source || "runtime")}</div><div style="font-size:12px;">${esc(e.preview || "")}</div></div></div>`).join("")
+            ? errs.map((e) => `<div class="list-row"><div class="list-row-body"><div class="muted-xs">${esc(String(e.timestamp || "").slice(0, 19))} Â· ${esc(e.source || "runtime")}</div><div style="font-size:12px;">${esc(e.preview || "")}</div></div></div>`).join("")
             : `<div class="empty-state">No recent runtime errors recorded.</div>`;
         }
         const bkHost = $("#dev-backups-list");
@@ -5396,7 +5396,7 @@
       const stLbl = $("#dev-run-status");
       const outEl = $("#dev-studio-output");
       if (btn) btn.disabled = true;
-      if (stLbl) stLbl.textContent = mode === "diagnose" ? "Running live diagnostics…" : (mode === "patch" ? "Running autonomous self-repair loop…" : "Working…");
+      if (stLbl) stLbl.textContent = mode === "diagnose" ? "Running live diagnosticsâ€¦" : (mode === "patch" ? "Running autonomous self-repair loopâ€¦" : "Workingâ€¦");
       try {
         const res = await api("/api/self-code/chat", {
           method: "POST",
@@ -5456,7 +5456,7 @@
         state.mcpServers = r.servers || [];
         renderMcpServers();
         ["mcp-name", "mcp-cmd", "mcp-args", "mcp-url"].forEach((id) => { const el = document.getElementById(id); if (el) el.value = ""; });
-        toast(`Added MCP server "${name}" — click Test to discover tools!`, "ok");
+        toast(`Added MCP server "${name}" â€” click Test to discover tools!`, "ok");
       } catch (e) { toast(e.message, "err"); }
     });
     $("#mcp-servers-list")?.addEventListener("click", async (e) => {
@@ -5609,7 +5609,7 @@
         } else {
           $("#mesh-paused-banner")?.classList.add("hidden");
           renderLatestBeehiveResult(res);
-          toast("Nodes reconnected — mesh project resumed and completed!", "ok");
+          toast("Nodes reconnected â€” mesh project resumed and completed!", "ok");
         }
       } catch (err) { toast(err.message, "err"); }
     });
@@ -5635,7 +5635,7 @@
           if ($("#wan-detect-hint")) $("#wan-detect-hint").textContent = info.hint || `Detected WAN: ${info.endpoint}`;
           toast(`Located WAN address (${info.mode}): ${info.endpoint}`, "ok");
         } else {
-          if ($("#wan-detect-hint")) $("#wan-detect-hint").textContent = info.hint || "No WAN/public IP detected — only local LAN address found.";
+          if ($("#wan-detect-hint")) $("#wan-detect-hint").textContent = info.hint || "No WAN/public IP detected â€” only local LAN address found.";
           toast("Could not detect a public WAN address (only local LAN IP found). Check internet access or start Tailscale.", "err");
         }
       } catch (err) { toast(err.message, "err"); }
@@ -5877,9 +5877,9 @@
         if (!sug) return "";
         return `
           <span class="spell-chip" data-start="${it.start}" data-end="${it.end}" data-word="${esc(it.word)}" data-sug="${esc(sug)}">
-            <span class="spell-wrong">${esc(it.word)}</span> →
+            <span class="spell-wrong">${esc(it.word)}</span> â†’
             <button type="button" class="spell-fix-btn" title="Replace '${esc(it.word)}' with '${esc(sug)}'">${esc(sug)}</button>
-            <button type="button" class="spell-ign-btn" title="Ignore '${esc(it.word)}'">✕</button>
+            <button type="button" class="spell-ign-btn" title="Ignore '${esc(it.word)}'">âœ•</button>
           </span>
         `;
       }).join("");
@@ -5989,7 +5989,7 @@
       const togB = e.target.closest(".btn-auto-toggle");
       const delB = e.target.closest(".btn-auto-del");
       try {
-        if (runB) { toast("Running automation…", "info"); await api(`/api/automations/${encodeURIComponent(runB.dataset.aid)}/run`, { method: "POST", body: {} }); toast("Automation finished!", "ok"); await loadAutomations(); }
+        if (runB) { toast("Running automationâ€¦", "info"); await api(`/api/automations/${encodeURIComponent(runB.dataset.aid)}/run`, { method: "POST", body: {} }); toast("Automation finished!", "ok"); await loadAutomations(); }
         else if (togB) { await api(`/api/automations/${encodeURIComponent(togB.dataset.aid)}`, { method: "PATCH", body: { enabled: togB.dataset.en === "1" } }); await loadAutomations(); }
         else if (delB) { await api(`/api/automations/${encodeURIComponent(delB.dataset.aid)}`, { method: "DELETE" }); await loadAutomations(); }
       } catch (err) { toast(err.message, "err"); }
@@ -6019,7 +6019,7 @@
         const activeCount = items.filter((x) => x.status === "running" || x.status === "queued").length;
         if (badge) badge.textContent = `${activeCount} active/queued`;
         if (!items.length) {
-          host.innerHTML = `<div class="muted-xs">Queue is empty — click <strong>Add to Queue</strong> to line up multiple mesh projects cleanly.</div>`;
+          host.innerHTML = `<div class="muted-xs">Queue is empty â€” click <strong>Add to Queue</strong> to line up multiple mesh projects cleanly.</div>`;
           return;
         }
         host.innerHTML = items.map((it) => {
@@ -6031,9 +6031,9 @@
               <div class="list-row-body">
                 <div class="list-row-title">
                   <span class="mini-pill ${stClass}">${esc(posLbl + it.status.toUpperCase())}</span>
-                  <span>${esc((it.prompt || "").slice(0, 95))}${(it.prompt || "").length > 95 ? "…" : ""}</span>
+                  <span>${esc((it.prompt || "").slice(0, 95))}${(it.prompt || "").length > 95 ? "â€¦" : ""}</span>
                 </div>
-                <div class="muted-xs">Requested by ${esc(it.requester_name || "local")}${it.error ? ` · Error: ${esc(it.error)}` : ""}</div>
+                <div class="muted-xs">Requested by ${esc(it.requester_name || "local")}${it.error ? ` Â· Error: ${esc(it.error)}` : ""}</div>
               </div>
               <div class="list-row-actions">
                 ${canCancel ? `<button type="button" class="btn btn-ghost btn-xs btn-cancel-queue-item" data-queue-id="${esc(it.queue_id)}">Cancel</button>` : ""}
@@ -6073,8 +6073,8 @@
     });
 
     // --- Post-Quantum Encrypted Mesh Team Chat (ML-KEM-768 + ML-DSA-65) with Emojis ---
-    const MESH_EMOJIS = ["👍", "🚀", "🔥", "✅", "❤️", "😂", "🎉", "🤔", "👀", "💡", "🛠️", "⚠️", "🐛", "📄", "📊", "🔗", "🔐", "💻", "🧠", "🙌", "👏", "😅", "😎", "✨"];
-    const QUICK_REACTIONS = ["👍", "🚀", "🔥", "✅", "👀", "🎉"];
+    const MESH_EMOJIS = ["ðŸ‘", "ðŸš€", "ðŸ”¥", "âœ…", "â¤ï¸", "ðŸ˜‚", "ðŸŽ‰", "ðŸ¤”", "ðŸ‘€", "ðŸ’¡", "ðŸ› ï¸", "âš ï¸", "ðŸ›", "ðŸ“„", "ðŸ“Š", "ðŸ”—", "ðŸ”", "ðŸ’»", "ðŸ§ ", "ðŸ™Œ", "ðŸ‘", "ðŸ˜…", "ðŸ˜Ž", "âœ¨"];
+    const QUICK_REACTIONS = ["ðŸ‘", "ðŸš€", "ðŸ”¥", "âœ…", "ðŸ‘€", "ðŸŽ‰"];
     const emojiPickerEl = $("#mesh-emoji-picker");
     if (emojiPickerEl) {
       emojiPickerEl.innerHTML = MESH_EMOJIS.map((em) => `<button type="button" class="btn btn-ghost btn-xs mesh-emoji-pick" data-emoji="${em}" style="font-size:16px;padding:4px 7px;">${em}</button>`).join("");
@@ -6119,7 +6119,7 @@
         }
         if (!host) return;
         if (!msgs.length) {
-          host.innerHTML = `<div class="empty-state">No mesh chat messages yet. Say hello to your connected devices! 👋</div>`;
+          host.innerHTML = `<div class="empty-state">No mesh chat messages yet. Say hello to your connected devices! ðŸ‘‹</div>`;
           return;
         }
         const myNodeId = state.clusterIdentity?.node_id || "";
@@ -6132,8 +6132,8 @@
           return `
             <div style="align-self:${isMe ? "flex-end" : "flex-start"};max-width:78%;border:1px solid var(--border);border-radius:12px;padding:9px 12px;background:${isMe ? "rgba(99,102,241,0.16)" : "var(--bg-panel)"};">
               <div class="row-between" style="gap:10px;margin-bottom:4px;">
-                <strong style="font-size:12px;">${esc(m.sender_name || m.sender_node_id)}${m.recipient_node_id ? " → DM" : ""}</strong>
-                <span class="muted-xs">${m.pqc_encrypted ? "🔐 PQC" : "🔒"} · ${esc(ts)}</span>
+                <strong style="font-size:12px;">${esc(m.sender_name || m.sender_node_id)}${m.recipient_node_id ? " â†’ DM" : ""}</strong>
+                <span class="muted-xs">${m.pqc_encrypted ? "ðŸ” PQC" : "ðŸ”’"} Â· ${esc(ts)}</span>
               </div>
               <div style="font-size:14px;white-space:pre-wrap;word-break:break-word;">${esc(m.body)}</div>
               <div class="row-gap-wrap mt-6" style="gap:4px;">${rxHtml}<span style="margin-left:4px;">${addRxHtml}</span></div>
@@ -6192,7 +6192,7 @@
       if (btn) btn.disabled = true;
       try {
         await api("/api/voice/setup", { method: "POST", body: { model_id: "whisper-tiny-en" } });
-        toast("Installing local Whisper binary & model into data/voice/…", "ok");
+        toast("Installing local Whisper binary & model into data/voice/â€¦", "ok");
         const poll = setInterval(async () => {
           await loadVoiceStatus();
           const st = state._voiceStatus?.setup?.status;
@@ -6213,7 +6213,7 @@
       if (!dl) return;
       try {
         await api("/api/voice/download", { method: "POST", body: { model_id: dl.dataset.mid } });
-        toast("Downloading optional Whisper STT model…", "ok");
+        toast("Downloading optional Whisper STT modelâ€¦", "ok");
         setTimeout(loadVoiceStatus, 2500);
       } catch (err) { toast(err.message, "err"); }
     });
@@ -6276,7 +6276,7 @@
         if (brandTagEl && active.subtitle) {
           brandTagEl.textContent = active.subtitle;
         }
-        document.title = `${active.display_name} — ${active.subtitle || "jel Synaptic Intelligence"}`;
+        document.title = `${active.display_name} â€” ${active.subtitle || "jel Synaptic Intelligence"}`;
       }
       if (Array.isArray(active.enabled_tabs) && active.enabled_tabs.length) {
         const mapped = new Set(active.enabled_tabs.map((t) => (t === "kpkg" ? "knowledge" : t)));
@@ -6293,7 +6293,7 @@
       const sel = $("#edition-select");
       if (sel) {
         sel.innerHTML = editions
-          .map((e) => `<option value="${esc(e.edition_id)}" ${e.edition_id === active.edition_id ? "selected" : ""}>${esc(e.display_name)} — ${esc(e.subtitle)}</option>`)
+          .map((e) => `<option value="${esc(e.edition_id)}" ${e.edition_id === active.edition_id ? "selected" : ""}>${esc(e.display_name)} â€” ${esc(e.subtitle)}</option>`)
           .join("");
       }
     } catch (_) {}
@@ -6315,7 +6315,7 @@
           <div class="list-item" style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
             <div>
               <strong>${esc(k.name)}</strong> <span class="muted-xs">(${esc((k.scopes || []).join(", "))})</span>
-              <div class="muted-xs">ID: ${esc(k.key_id)} · Prefix: ${esc(k.prefix || "")}</div>
+              <div class="muted-xs">ID: ${esc(k.key_id)} Â· Prefix: ${esc(k.prefix || "")}</div>
             </div>
             <button type="button" class="btn btn-ghost btn-xs" data-revoke-key="${esc(k.key_id)}">Revoke</button>
           </div>`
@@ -6340,11 +6340,11 @@
       const lad = sl.scaling_ladder || {};
       const tier = lad.active_tier || {};
       el.innerHTML = `
-        <div><strong>Synaptic Hot Pool:</strong> ${esc(String(hp.hot_pool_used_kb ?? 0))} KB / ${esc(String(hp.hot_pool_budget_mb ?? 256))} MB ·
-          <strong>Bloom Filters:</strong> ${esc(String(hp.bloom_filters_count ?? 0))} (${esc(String(hp.bloom_ram_kb ?? 0))} KB) ·
-          <strong>Scout Runs:</strong> ${esc(String(sc.total_runs ?? 0))} (${esc(String(sc.last_run_ms ?? 0))} ms) ·
+        <div><strong>Synaptic Hot Pool:</strong> ${esc(String(hp.hot_pool_used_kb ?? 0))} KB / ${esc(String(hp.hot_pool_budget_mb ?? 256))} MB Â·
+          <strong>Bloom Filters:</strong> ${esc(String(hp.bloom_filters_count ?? 0))} (${esc(String(hp.bloom_ram_kb ?? 0))} KB) Â·
+          <strong>Scout Runs:</strong> ${esc(String(sc.total_runs ?? 0))} (${esc(String(sc.last_run_ms ?? 0))} ms) Â·
           <strong>Compressor:</strong> ${esc(hp.compressor || "zlib-9")}</div>
-        <div class="mt-4"><strong>Active Scaling Tier:</strong> ${esc(tier.label || "Standard")} ·
+        <div class="mt-4"><strong>Active Scaling Tier:</strong> ${esc(tier.label || "Standard")} Â·
           <strong>Effective Hive RAM:</strong> ${esc(String(lad.effective_hive_ram_gb ?? 0))} GB (${esc(String(lad.rpc_peer_count ?? 0))} RPC peers)</div>
         ${lad.next_tier_hint ? `<div class="mt-4">${esc(lad.next_tier_hint)}</div>` : ""}
       `;
@@ -6367,7 +6367,7 @@
           <div class="list-item" style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
             <div>
               <strong>${esc(f.name)}</strong> <span class="muted-xs">[${esc(f.source_type)}]</span>
-              <div class="muted-xs">${esc(f.url || `${f.peer_node_id}:${f.package_id}`)} · Status: ${esc(f.last_status || "never synced")} ${f.installed_version ? `· v${esc(f.installed_version)}` : ""}</div>
+              <div class="muted-xs">${esc(f.url || `${f.peer_node_id}:${f.package_id}`)} Â· Status: ${esc(f.last_status || "never synced")} ${f.installed_version ? `Â· v${esc(f.installed_version)}` : ""}</div>
             </div>
             <div class="row-gap">
               <button type="button" class="btn btn-secondary btn-xs" data-sync-feed="${esc(f.feed_id)}">Sync</button>
@@ -6415,7 +6415,7 @@
           (g) => `
           <div class="list-item" style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
             <div>
-              <strong>${esc(g.name)}</strong> <span class="muted-xs">(${esc(g.max_tlp)} · ${(g.member_node_ids || []).length} members)</span>
+              <strong>${esc(g.name)}</strong> <span class="muted-xs">(${esc(g.max_tlp)} Â· ${(g.member_node_ids || []).length} members)</span>
             </div>
             <div class="row-gap">
               <button type="button" class="btn btn-secondary btn-xs" data-sync-group="${esc(g.group_id)}">Sync Packs</button>
@@ -6614,7 +6614,7 @@
         const isActive = Boolean(c.connected && c.enabled);
         const statusHtml = isActive
           ? `<span class="connect-status on"><span class="dot dot-ok"></span>${c.zero_key ? "Active (Built-in)" : "Connected"}</span>`
-          : `<span class="connect-status off">${c.zero_key ? "Built-in · Off" : "Not connected"}</span>`;
+          : `<span class="connect-status off">${c.zero_key ? "Built-in Â· Off" : "Not connected"}</span>`;
         const quickToggle = c.zero_key || c.connected
           ? `<button type="button" class="btn btn-ghost btn-xs btn-connect-toggle" data-cid="${esc(c.id)}" data-next="${isActive ? "0" : "1"}">${isActive ? "Disable" : "Enable"}</button>`
           : "";
@@ -6669,7 +6669,7 @@
       .map((f) => {
         const curVal = (item.config && item.config[f.key]) || "";
         const ph = f.secret && item.has_secret && item.has_secret[f.key]
-          ? `Saved (${curVal}) — leave blank to keep`
+          ? `Saved (${curVal}) â€” leave blank to keep`
           : (f.placeholder || "");
         const inputVal = f.secret ? "" : curVal;
         return `
@@ -6742,12 +6742,12 @@
           body: { config: _collectConnectFormValues() },
         });
         if (statusEl) {
-          statusEl.textContent = `✓ ${res.message || "Connection verified"}`;
+          statusEl.textContent = `âœ“ ${res.message || "Connection verified"}`;
           statusEl.style.color = "var(--ok, #10b981)";
         }
       } catch (err) {
         if (statusEl) {
-          statusEl.textContent = `✕ ${err.message}`;
+          statusEl.textContent = `âœ• ${err.message}`;
           statusEl.style.color = "var(--danger, #ef4444)";
         }
       }
@@ -6772,7 +6772,7 @@
     $("#btn-connect-sync-github")?.addEventListener("click", async () => {
       const url = window.prompt(
         "Enter a GitHub raw registry.json URL to sync community or custom connections:",
-        _connectState.registryUrl || "https://raw.githubusercontent.com/jwillbee/jelSI/main/registry.json"
+        _connectState.registryUrl || "https://raw.githubusercontent.com/jelsoar/jelSI/main/registry.json"
       );
       if (!url || !url.trim()) return;
       try {
@@ -6848,7 +6848,7 @@
   function _showUpdateModal(info) {
     if (!info || !info.update_available) return;
     $("#modal-update-title").textContent = info.release_name || `jelSI v${info.latest_version} Available`;
-    $("#modal-update-versions").textContent = `Installed: v${info.current_version}  →  Latest: v${info.latest_version}`;
+    $("#modal-update-versions").textContent = `Installed: v${info.current_version}  â†’  Latest: v${info.latest_version}`;
     $("#modal-update-notes").textContent = (info.release_notes || "A new release of jelSI is available on GitHub.").trim();
     const prog = $("#modal-update-progress");
     if (prog) prog.textContent = "";
@@ -6880,7 +6880,7 @@
         },
       });
       if (progressEl) {
-        progressEl.textContent = `✓ ${res.message || "Installer launched."}`;
+        progressEl.textContent = `âœ“ ${res.message || "Installer launched."}`;
         progressEl.style.color = "var(--ok, #10b981)";
       }
       toast(res.message || "Update downloaded & launched!", "ok");
@@ -6891,7 +6891,7 @@
         return;
       }
       if (progressEl) {
-        progressEl.textContent = `✕ ${err.message}`;
+        progressEl.textContent = `âœ• ${err.message}`;
         progressEl.style.color = "var(--danger, #ef4444)";
       }
       toast(err.message, "err");
@@ -6909,7 +6909,7 @@
         const info = await api("/api/updates/check", {
           method: "POST",
           body: {
-            repo: ($("#set-update-repo")?.value || "jwillbee/jelSI").trim(),
+            repo: ($("#set-update-repo")?.value || "jelsoar/jelSI").trim(),
             auto_check_daily: Boolean($("#set-auto-update-daily")?.checked ?? true),
           },
         });
@@ -6921,7 +6921,7 @@
         }
       } catch (err) {
         if (statusEl) {
-          statusEl.textContent = `✕ ${err.message}`;
+          statusEl.textContent = `âœ• ${err.message}`;
           statusEl.style.color = "var(--danger, #ef4444)";
         }
         toast(err.message, "err");
@@ -6976,7 +6976,7 @@
     host.innerHTML = list.map((r) => {
       const tags = [...(r.mitre_atlas || []), ...(r.mitre_attack || [])].slice(0, 5).map((t) => `<span class="connect-cat-tag">${esc(t)}</span>`).join(" ");
       const shareBtn = r.tlp !== "TLP:RED"
-        ? `<button type="button" class="btn btn-ghost btn-xs btn-maisp-share" data-mid="${r.id}">${r.shared_upstream ? "Shared ✓" : "Share"}</button>`
+        ? `<button type="button" class="btn btn-ghost btn-xs btn-maisp-share" data-mid="${r.id}">${r.shared_upstream ? "Shared âœ“" : "Share"}</button>`
         : `<span class="muted-xs">Local Only</span>`;
       return `
         <div class="connect-row">
@@ -6990,7 +6990,7 @@
                 ${tags}
               </div>
               <p class="connect-desc">${esc(r.summary || "")}</p>
-              <div class="muted-xs mt-4">IOCs: ${(r.iocs || []).length} · Sightings: <strong>${r.sightings || 1}</strong> · Source: ${esc(r.source || "local")}</div>
+              <div class="muted-xs mt-4">IOCs: ${(r.iocs || []).length} Â· Sightings: <strong>${r.sightings || 1}</strong> Â· Source: ${esc(r.source || "local")}</div>
             </div>
           </div>
           <div class="connect-row-actions">
@@ -7013,7 +7013,7 @@
         badge.classList.toggle("is-zero", !stats.total);
       }
       const sum = $("#maisp-stats-summary");
-      if (sum) sum.textContent = `${stats.total || 0} threats (${stats.ai_attack || 0} AI · ${stats.malware || 0} Malware · ${stats.sightings || 0} sightings)`;
+      if (sum) sum.textContent = `${stats.total || 0} threats (${stats.ai_attack || 0} AI Â· ${stats.malware || 0} Malware Â· ${stats.sightings || 0} sightings)`;
       if ($("#maisp-sharing-mode") && _maispState.settings.sharing_mode) $("#maisp-sharing-mode").value = _maispState.settings.sharing_mode;
       if ($("#maisp-max-tlp") && _maispState.settings.max_share_tlp) $("#maisp-max-tlp").value = _maispState.settings.max_share_tlp;
       _renderMaispList();
@@ -7181,7 +7181,7 @@
         pollCollabLive();
       }
     }, 1500);
-    // Light background live check every 4s so sidebar lights up with "🐝 Live" even from Chat tab
+    // Light background live check every 4s so sidebar lights up with "ðŸ Live" even from Chat tab
     setInterval(() => {
       if (!$("#tab-collaborate")?.classList.contains("active")) {
         pollCollabLive();
